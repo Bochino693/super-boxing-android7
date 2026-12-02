@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 	<uses-feature android:name="android.hardware.usb.host" android:required="true"/>
 	<uses-feature android:name="android.hardware.camera.any" android:required="false"/>
 	<uses-feature android:name="android.hardware.camera.external" android:required="false"/>
 	<uses-permission android:name="android.permission.CAMERA"/>
+	<!-- ARDUINO SEM JANELA (build 131): so vale se o jogo for instalado como
+	     aplicativo do sistema (/system/priv-app). Num aplicativo comum o
+	     Android simplesmente nao concede, e nada muda. -->
+	<uses-permission android:name="android.permission.MANAGE_USB"
+		tools:ignore="ProtectedPermissions"/>
 
     <application android:resizeableActivity="true" android:hardwareAccelerated="true">
         <!--
@@ -15,6 +21,14 @@
         jogo não pergunta mais. A atividade só abre (ou traz para frente) o
         jogo e fecha na hora.
 
+        NO BOOT TAMBÉM (build 131): directBootAware="true". O Android 7.1 lê
+        o Arduino já espetado na fase 550 do boot, ANTES de destravar o
+        usuário; nessa hora ele só enxerga atividades directBootAware. Sem
+        isto a atividade não era vista no boot, o "Usar por padrão" era
+        ignorado e a janela voltava a cada vez que a TV era ligada (só a
+        reconexão com o jogo aberto funcionava). A atividade não lê nem grava
+        nada: abrir antes do desbloqueio não tem risco.
+
         Não se declara nada sobre com.godot.game.GodotApp aqui: o modelo
         Android do Godot já marca aquela atividade com regras próprias de
         mesclagem, e mesclar por cima quebrava a exportação.
@@ -22,6 +36,7 @@
         <activity
             android:name="com.lazersport.punch.usbserial.UsbAttachActivity"
             android:exported="true"
+            android:directBootAware="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">

@@ -1,4 +1,4 @@
-SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 130
+SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 131
 =================================================================
 
 ESTA VERSAO E PARA TV BOX COM PLACA DE VIDEO MALI-450 (TX9): Godot 3.6,
@@ -6,8 +6,39 @@ OpenGL ES 2.0. UM ARQUIVO SO: GERAR_APK_AGORA.bat gera o
 APK certo. Veja "GERAR O APK" mais abaixo.
 
 CONFIRA NA MAQUINA: o rodape da abertura e a Central mostram
-"BUILD 130". Se aparecer outro numero, o APK instalado e o antigo -
+"BUILD 131". Se aparecer outro numero, o APK instalado e o antigo -
 gere o APK de novo com GERAR_APK_AGORA.bat e instale por cima.
+
+O QUE A BUILD 131 MUDA (BASE: A 130) - ARDUINO SEM JANELA AO LIGAR A TV
+-----------------------------------------------------------------------
+- A JANELA "PERMITIR ACESSO AO ARDUINO" VOLTAVA TODA VEZ QUE A TV ERA
+  LIGADA, mesmo com "Usar por padrao" marcado. A causa estava no Android
+  7.1: ele le o Arduino ja espetado logo no comeco do boot, ANTES de
+  "destravar" o usuario, e nessa hora so enxerga atividades marcadas como
+  directBootAware. A atividade USB do jogo nao era - entao o Android nao a
+  via, ignorava o "Usar por padrao" e nao dava a permissao. Com o jogo ja
+  aberto (o Arduino reiniciando pelo tranco do motor) funcionava, por isso
+  so o boot falhava. Agora a atividade e directBootAware: com "Usar por
+  padrao" marcado UMA vez, o Android libera o Arduino sozinho em cada boot,
+  antes de o jogo abrir.
+  ATENCAO: se a caixa nunca foi marcada, a janela aparece mais UMA vez.
+  Marque "Usar por padrao" e toque OK - nao volta mais.
+- SEM JANELA NENHUMA, NEM NA PRIMEIRA VEZ, quando a TV Box deixa:
+  * TV Box com ROOT para aplicativos (su): o jogo se libera sozinho por um
+    processo root (UsbSemJanela.java) e ainda deixa o "Usar por padrao"
+    gravado. Com SuperSU/Magisk aparece UMA vez o pedido de root: toque
+    PERMITIR/LEMBRAR. Firmware com root sem pergunta: nada aparece.
+  * Jogo instalado como aplicativo do sistema (/system/priv-app): o
+    Android da a ele a permissao MANAGE_USB e ele se libera na hora.
+  * TV Box SEM root (o caso comum): nenhum aplicativo consegue pular o
+    servico USB do Android - vale o "Usar por padrao" (1 vez so, acima).
+  Enquanto o jogo se libera, a abertura mostra "CONECTANDO O ARDUINO".
+- O DIARIO diz por onde o Arduino foi liberado: "PERMISSOES: arduino ok
+  (android)" = o "Usar por padrao" funcionou no boot; "(root)" ou
+  "(sistema)" = o jogo se liberou sozinho; "(janela)" = precisou da janela.
+  Se o root foi tentado, o resultado vem junto (ex.: "root: SEM_SU" = a TV
+  Box nao tem root para aplicativos).
+- Nada muda no Arduino: nao precisa regravar a placa.
 
 O QUE A BUILD 130 MUDA (BASE: A 129) - LISO, SOCO FORTE CONTA, QUEDA DE VERDADE
 -------------------------------------------------------------------------------

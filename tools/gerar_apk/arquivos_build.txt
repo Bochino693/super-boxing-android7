@@ -366,6 +366,7 @@ tools/android_usb_plugin/plugin/src/main/AndroidManifest.xml
 tools/android_usb_plugin/plugin/src/main/java/com/lazersport/punch/usbserial/GodotAndroidPlugin.kt
 tools/android_usb_plugin/plugin/src/main/java/com/lazersport/punch/usbserial/PunchSerialSeguro.java
 tools/android_usb_plugin/plugin/src/main/java/com/lazersport/punch/usbserial/UsbAttachActivity.kt
+tools/android_usb_plugin/plugin/src/main/java/com/lazersport/punch/usbserial/UsbSemJanela.java
 tools/android_usb_plugin/plugin/src/main/res/xml/punch_usb_devices.xml
 tools/android_usb_plugin/serial_seguro/incluir_serial_seguro.py
 tools/android_usb_plugin/serial_seguro/stubs/com/hoho/android/usbserial/driver/UsbSerialDriver.java

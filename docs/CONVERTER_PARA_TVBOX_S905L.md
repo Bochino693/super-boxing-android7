@@ -118,6 +118,16 @@ toca). Torcida e voz já são médios e aparecem.
   - CAMERA: o Android guarda sozinho; só pedir se faltar.
   - USB (Arduino, webcam): atividade com `USB_DEVICE_ATTACHED` + filtro de
     aparelhos, e o operador marca **"Usar por padrão"** na primeira janela.
+  - **Essa atividade TEM de ser `android:directBootAware="true"`** (build
+    131). O Android 7.1 lê o aparelho já espetado na fase 550 do boot,
+    antes de destravar o usuário, e nessa hora o `queryIntentActivities`
+    do serviço USB só devolve atividades directBootAware. Sem o atributo o
+    "Usar por padrão" é ignorado no boot e a janela volta a cada vez que a
+    TV é ligada — só a reconexão com o jogo aberto funciona.
+  - Sem janela nenhuma só com autoridade: root (`su`) ou app do sistema
+    (MANAGE_USB). Ver `UsbSemJanela.java`: pede ao próprio serviço USB
+    `grantDevicePermission` + `setDevicePackage`, como root por
+    `app_process`. Sem root, nenhum app pula o serviço USB do Android.
   - Guardar o que foi autorizado (`scripts/lembranca_usb.gd`) e, na
     abertura seguinte, **esperar o Android devolver a permissão** antes de
     chamar qualquer coisa que abra janela.
