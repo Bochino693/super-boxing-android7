@@ -14,7 +14,7 @@ import java.lang.reflect.Method;
 import java.nio.charset.Charset;
 
 /**
- * ARDUINO SEM JANELA (build 131).
+ * ARDUINO SEM JANELA (build 134).
  *
  * No Android, todo aparelho USB passa pelo servico USB do sistema: so ele
  * abre a porta e so ele decide quem pode usa-la. Um aplicativo comum nao

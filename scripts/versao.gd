@@ -12,9 +12,9 @@ extends Reference
 ## NUMERO em um e escreva em NOTA o que mudou. Um carimbo que não sobe
 ## mente, e um carimbo que mente é pior do que carimbo nenhum.
 
-const NUMERO = 131
-const DATA = "02/12/2026"
-const NOTA = "Arduino sem janela: o \"Usar por padrão\" agora vale também quando a TV é ligada (a atividade USB do jogo passou a ser vista pelo Android 7.1 no boot — antes a janela voltava a cada ligação); numa TV Box com root, ou com o jogo instalado como aplicativo do sistema, o jogo se libera sozinho, sem janela nenhuma, nem na primeira vez"
+const NUMERO = 134
+const DATA = "03/12/2026"
+const NOTA = "Arduino sem janela: numa TV Box com root, ou com o jogo instalado como aplicativo do sistema, o jogo se libera sozinho, sem janela nenhuma, nem na primeira vez; sem isso, a janela aparece UMA vez e o \"Usar por padrão\" vale depois de desligar. Mais a 133 (inicialização igual ao Strike Kids 8.8), 132 (setas da Central), 131 (todo soco conta, nota segue a força) e 130 (liso, queda física, pele lisa)"
 
 ## Rodapé da abertura: cabe em uma linha discreta.
 static func curta() -> String:

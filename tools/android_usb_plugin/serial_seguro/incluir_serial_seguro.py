@@ -13,12 +13,13 @@ APK pela dependencia do .gdap.
 Os .java ficam em plugin/src/main/java (junto do Kotlin): quem recompilar o
 plugin inteiro com RECOMPILAR_PLUGIN_USB.bat tambem os leva.
 
-BUILD 131 - ARDUINO SEM JANELA:
+BUILD 134 - ARDUINO SEM JANELA:
   - entra tambem o UsbSemJanela.java (libera o Arduino sem janela quando o
     jogo e aplicativo do sistema ou a TV Box tem root);
-  - o manifesto do .aar ganha android:directBootAware="true" na
-    UsbAttachActivity (o "Usar por padrao" passa a valer no boot do
-    Android 7.1) e o pedido de MANAGE_USB (so vale como app do sistema).
+  - o manifesto do .aar ganha o pedido de MANAGE_USB (so vale como app do
+    sistema) e confere o android:directBootAware="true" da
+    UsbAttachActivity (vem da build 133; o "Usar por padrao" passa a valer
+    no boot do Android 7.1).
 Rodar de novo nao duplica nada.
 """
 from pathlib import Path

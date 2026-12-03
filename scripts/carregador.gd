@@ -185,7 +185,7 @@ func _iniciar_carga() -> void:
 ## Só se ela não voltar — negada, ou aparelho trocado — a janela aparece.
 ## A permissão da CÂMERA o Android guarda sozinho: só é pedida se faltar.
 ##
-## SEM JANELA (build 131). Antes de abrir a janela, o plugin tenta liberar
+## SEM JANELA (build 134). Antes de abrir a janela, o plugin tenta liberar
 ## o Arduino sozinho: como aplicativo do sistema ou, numa TV Box com root,
 ## por um processo root (`UsbSemJanela.java`). Enquanto isso o `openPort`
 ## responde "liberando ... sem janela" e aqui só se espera e tenta de novo

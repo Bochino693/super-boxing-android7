@@ -57,7 +57,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * E um segundo plugin do mesmo .aar ("PunchSerialSeguro"); a camera continua
  * no PunchUsbSerial. As funcoes tem os mesmos nomes que o jogo ja usa.
  *
- * SEM JANELA (build 131): antes de abrir a janela de permissao USB, o jogo
+ * SEM JANELA (build 134): antes de abrir a janela de permissao USB, o jogo
  * tenta se liberar sozinho (UsbSemJanela): como aplicativo do sistema ou,
  * numa TV Box com root, por um processo root. Enquanto o root trabalha,
  * openPort responde "liberando ... sem janela" (o jogo espera e tenta de
