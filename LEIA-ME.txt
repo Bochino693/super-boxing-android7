@@ -20,6 +20,15 @@ O QUE A BUILD 136 MUDA (BASE: A 135) - O ZERAR RANKING MOSTRA A CONFIRMACAO
     (e depois "LISTA VAZIA") e "apagando as fotos..." enquanto apaga.
   * Passou dos 4 s sem o 2o aperto: volta a "ZERAR RANKING", nada apagado.
 - O "RANKING + FOTOS" da pagina DADOS tambem acende ("APERTE DE NOVO").
+- SEM SERIAL (ATIVADOR DESLIGADO) NESTA VERSAO: o jogo abre direto, sem
+  pedir o serial da maquina. Os arquivos do ativador continuam no projeto
+  (autoload/Licenca.gd, licenca_local.gd, tools/preparar_licenca.ps1), so
+  nao rodam. Para religar: no project.godot, antes de [audio], volte
+      [autoload]
+
+      Licenca="*res://autoload/Licenca.gd"
+  e rode tools/preparar_licenca.ps1 -Serial <senha-da-maquina> antes de
+  gerar o APK (sem isso o jogo abre travado em "APP MAL CONFIGURADO").
 
 O QUE A BUILD 135 MUDA (BASE: A 133) - ZERAR RANKING NAS CONFIGURACOES
 ------------------------------------------------------------------------
