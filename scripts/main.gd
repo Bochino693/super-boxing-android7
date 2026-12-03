@@ -6188,6 +6188,7 @@ func _click_central(p: Vector2) -> void:
 		_photo_cache.clear()
 		_salvar()
 		faxina.comecar(fotos)
+		_ranking_zerado_em = animation_time
 		_show_notice(
 			"RANKING ZERADO — APAGANDO %d FOTOS AO FUNDO" % fotos.size()
 			if fotos.size() > 0 else "RANKING ZERADO — NÃO HAVIA FOTOS"
@@ -8329,22 +8330,45 @@ func _central_operacao() -> void:
 ## O RANKING NA OPERAÇÃO (build 135): quantos estão na lista, a melhor
 ## marca e o ZERAR RANKING. Pede confirmação (clicar de novo em até 4 s) e
 ## leva junto as fotos, como o "RANKING + FOTOS" da página DADOS.
+##
+## A CONFIRMAÇÃO APARECE NO PRÓPRIO BOTÃO (build 136). O aviso da tela
+## (`_show_notice`) não desenha mais nada, então o primeiro aperto não
+## mudava nada à vista e parecia que o botão não funcionava. Agora ele
+## acende e conta "APERTE DE NOVO • 4, 3, 2, 1"; zerado, a linha de cima
+## diz "RANKING ZERADO" por alguns segundos.
+var _ranking_zerado_em = -100.0
+
+## Uma confirmação pendente desta ação, ainda dentro do prazo?
+func _confirmando(acao: String) -> bool:
+	return confirm_action == acao and animation_time <= confirm_until
+
 func _central_ranking_operacao() -> void:
 	var y = RANKING_OP_Y
 	_secao(Rect2(80, y, 920, RANKING_OP_H), "RANKING", Paleta.VERMELHO)
+	var confirmando = _confirmando("ranking")
 	var resumo = "LISTA VAZIA"
+	var cor_resumo = Paleta.CREME
 	if ranking.size() > 0:
 		resumo = "%d NA LISTA  •  MELHOR %d" % [ranking.size(), _melhor()]
-	_texto_cabendo(resumo, y + 100.0, 20, Paleta.CREME, 420.0, 110.0)
-	_texto_cabendo(
-		"apagando as fotos…" if faxina.rodando else "zerar pede confirmação e apaga as fotos",
-		y + 140.0, 15, Paleta.AMBAR if faxina.rodando else Paleta.TINTA_FRACA, 420.0, 110.0
-	)
-	_botao(
-		BOTOES_SIMPLES["zerar_ranking_op"],
-		"APAGANDO…" if faxina.rodando else "ZERAR RANKING",
-		false, Paleta.VERMELHO, 19, faxina.rodando
-	)
+	elif animation_time - _ranking_zerado_em < 5.0:
+		resumo = "RANKING ZERADO"
+		cor_resumo = Paleta.VERDE
+	_texto_cabendo(resumo, y + 100.0, 20, cor_resumo, 420.0, 110.0)
+	var linha = "zerar pede confirmação e apaga as fotos"
+	var cor_linha = Paleta.TINTA_FRACA
+	if faxina.rodando:
+		linha = "apagando as fotos…"
+		cor_linha = Paleta.AMBAR
+	elif confirmando:
+		linha = "aperte de novo para apagar o ranking"
+		cor_linha = Paleta.AMBAR
+	_texto_cabendo(linha, y + 140.0, 15, cor_linha, 420.0, 110.0)
+	var rotulo = "ZERAR RANKING"
+	if faxina.rodando:
+		rotulo = "APAGANDO…"
+	elif confirmando:
+		rotulo = "APERTE DE NOVO  •  %d" % int(max(1.0, ceil(confirm_until - animation_time)))
+	_botao(BOTOES_SIMPLES["zerar_ranking_op"], rotulo, confirmando, Paleta.VERMELHO, 19, faxina.rodando)
 
 ## ABRIR O JOGO AO LIGAR A TV (build 133, o padrão do Strike Kids 8.8): o
 ## jogo não é mais a tela inicial da TV. O botão da esquerda só existe no
@@ -8999,8 +9023,8 @@ func _central_dados() -> void:
 	_botao(BOTOES_SIMPLES["zerar_stats"], "ESTATÍSTICAS", false, Paleta.ROXO, 14)
 	_botao(
 		BOTOES_SIMPLES["zerar_ranking"],
-		"APAGANDO…" if faxina.rodando else "RANKING + FOTOS",
-		false, Paleta.VERMELHO, 13, faxina.rodando
+		"APAGANDO…" if faxina.rodando else ("APERTE DE NOVO" if _confirmando("ranking") else "RANKING + FOTOS"),
+		_confirmando("ranking"), Paleta.VERMELHO, 13, faxina.rodando
 	)
 	_botao(BOTOES_SIMPLES["reconectar"], "RECONECTAR", false, Paleta.CIANO, 14)
 	var base_faxina = DADOS_APAGAR_Y + 166.0
