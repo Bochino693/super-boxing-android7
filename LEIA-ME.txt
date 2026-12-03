@@ -1,4 +1,4 @@
-SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 134
+SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 135
 =================================================================
 
 ESTA VERSAO E PARA TV BOX COM PLACA DE VIDEO MALI-450 (TX9): Godot 3.6,
@@ -6,31 +6,21 @@ OpenGL ES 2.0. UM ARQUIVO SO: GERAR_APK_AGORA.bat gera o
 APK certo. Veja "GERAR O APK" mais abaixo.
 
 CONFIRA NA MAQUINA: o rodape da abertura e a Central mostram
-"BUILD 134". Se aparecer outro numero, o APK instalado e o antigo -
+"BUILD 135". Se aparecer outro numero, o APK instalado e o antigo -
 gere o APK de novo com GERAR_APK_AGORA.bat e instale por cima.
 
-O QUE A BUILD 134 MUDA (BASE: A 133) - ARDUINO SEM JANELA NENHUMA
------------------------------------------------------------------
-- A 133 ja faz o Android lembrar o "Usar por padrao" depois de desligar
-  (encaixe USB directBootAware). A 134 vai alem: SEM JANELA NENHUMA, NEM
-  NA PRIMEIRA VEZ, quando a TV Box deixa:
-  * TV Box com ROOT para aplicativos (su): o jogo se libera sozinho por um
-    processo root (UsbSemJanela.java) e ainda deixa o "Usar por padrao"
-    gravado. Com SuperSU/Magisk aparece UMA vez o pedido de root: toque
-    PERMITIR/LEMBRAR. Firmware com root sem pergunta: nada aparece.
-  * Jogo instalado como aplicativo do sistema (/system/priv-app): o
-    Android da a ele a permissao MANAGE_USB e ele se libera na hora.
-  * TV Box SEM root (o caso comum): nenhum aplicativo consegue pular o
-    servico USB do Android - vale o "Usar por padrao" da 133 (1 vez so).
-  Enquanto o jogo se libera, a abertura mostra "CONECTANDO O ARDUINO".
-- O DIARIO diz por onde o Arduino foi liberado: "PERMISSOES: arduino ok
-  (android)" = o "Usar por padrao" funcionou no boot; "(root)" ou
-  "(sistema)" = o jogo se liberou sozinho; "(janela)" = precisou da janela.
-  Se o root foi tentado, o resultado vem junto (ex.: "root: SEM_SU" = a TV
-  Box nao tem root para aplicativos).
-- Nada muda no Arduino: nao precisa regravar a placa.
-- A 134 instala POR CIMA da 133 (mesma assinatura, numero maior): os
-  ajustes da maquina ficam.
+O QUE A BUILD 135 MUDA (BASE: A 133) - ZERAR RANKING NAS CONFIGURACOES
+------------------------------------------------------------------------
+- ZERAR RANKING A VISTA: nas CONFIGURACOES (segure OK), pagina OPERACAO,
+  logo embaixo do SALDO, tem agora a secao RANKING: quantos estao na
+  lista, a melhor marca e o botao ZERAR RANKING. Pede confirmacao (aperte
+  de novo em ate 4 s) e apaga tambem as fotos do ranking. Antes ele so
+  existia no fim da pagina DADOS ("RANKING + FOTOS", no APAGAR), que
+  continua la.
+- O ARDUINO VOLTA A SER COMO NA 133: a 134 (Arduino sem janela por root)
+  foi desfeita. Vale o "USAR POR PADRAO" da 133.
+- A 135 instala POR CIMA da 133 e da 134 (numero maior, mesma
+  assinatura): os ajustes e o ranking da maquina ficam.
 
 O QUE A BUILD 133 MUDA (BASE: A 132) - INICIALIZACAO IGUAL AO STRIKE KIDS
 --------------------------------------------------------------------------

@@ -184,15 +184,6 @@ func _iniciar_carga() -> void:
 ## a permissão (com "Usar por padrão" marcado, ele a dá sozinho no boot).
 ## Só se ela não voltar — negada, ou aparelho trocado — a janela aparece.
 ## A permissão da CÂMERA o Android guarda sozinho: só é pedida se faltar.
-##
-## SEM JANELA (build 134). Antes de abrir a janela, o plugin tenta liberar
-## o Arduino sozinho: como aplicativo do sistema ou, numa TV Box com root,
-## por um processo root (`UsbSemJanela.java`). Enquanto isso o `openPort`
-## responde "liberando ... sem janela" e aqui só se espera e tenta de novo
-## a cada meio segundo. E o "Usar por padrão" agora vale também no boot: a
-## atividade USB do plugin passou a ser vista pelo Android 7.1 antes de ele
-## destravar o usuário (directBootAware) — era por isso que a janela
-## voltava toda vez que a TV era ligada.
 const Lembranca = preload("res://scripts/lembranca_usb.gd")
 const CaixaPreta = preload("res://scripts/caixa_preta.gd")
 const TelaGirada = preload("res://scripts/tela_girada.gd")
@@ -201,8 +192,6 @@ const ESPERA_DA_PERMISSAO_GUARDADA = 10.0
 ## Quanto esperar a contagem das câmeras do sistema (s).
 const ESPERA_DA_CAMERA_DO_SISTEMA = 6.0
 var _proxima_consulta = 0.0
-## O plugin está liberando o Arduino sem janela (root): o diário anota uma vez só.
-var _liberando_sem_janela = false
 var _arduino_guardado = null
 
 enum Perm { CAMERA, ARDUINO, WEBCAM, FIM }
@@ -306,10 +295,6 @@ func _passo_do_arduino() -> void:
 			_proxima_permissao()
 		return
 	var porta = lista.split("\n")[0].strip_edges()
-	# Uma consulta a cada meio segundo (a espera da permissão guardada e a
-	# liberação sem janela marcam a próxima).
-	if _relogio < _proxima_consulta:
-		return
 	# JÁ AUTORIZADO NUMA ABERTURA ANTERIOR: `openPort` abriria a janela na
 	# hora se a permissão ainda não tiver voltado. Primeiro espera o
 	# Android devolvê-la — consultando sem janela nenhuma.
@@ -323,32 +308,14 @@ func _passo_do_arduino() -> void:
 		if not Lembranca.porta_tem_permissao(camera, porta):
 			_perm_texto = "CONECTANDO O ARDUINO"
 			return
-	if not _liberando_sem_janela:
-		Diario.marca("PERMISSOES: arduino %s" % porta)
+	Diario.marca("PERMISSOES: arduino %s" % porta)
 	if bool(plugin.call("openPort", porta, GameDef.SERIAL_BAUD)):
-		_liberando_sem_janela = false
 		plugin.call("closePort")
 		Lembranca.guardar(Lembranca.ARDUINO)
-		# Por onde foi liberado: android (o "Usar por padrão"), sistema,
-		# root ou janela — fica no diário para conferir na Central.
-		var modo = str(plugin.call("getUsbAccessMode")) \
-			if Engine.has_singleton("PunchSerialSeguro") else "-"
-		Diario.marca("PERMISSOES: arduino ok (%s)" % modo)
+		Diario.marca("PERMISSOES: arduino ok")
 		_proxima_permissao()
 		return
 	var erro = str(plugin.call("getLastError")).to_lower()
-	# O JOGO ESTÁ SE LIBERANDO SOZINHO (root): nenhuma janela na tela,
-	# só espera. O plugin responde em no máximo ~25 s; se não der, a
-	# próxima tentativa cai na janela de sempre.
-	if "sem janela" in erro:
-		if not _liberando_sem_janela:
-			Diario.marca("PERMISSOES: liberando o arduino sem janela")
-		_liberando_sem_janela = true
-		_perm_texto = "CONECTANDO O ARDUINO"
-		_perm_texto2 = ""
-		_proxima_consulta = _relogio + 0.5
-		return
-	_liberando_sem_janela = false
 	if "autoriz" in erro:
 		_perm_pedido = true
 		_perm_t0 = _relogio

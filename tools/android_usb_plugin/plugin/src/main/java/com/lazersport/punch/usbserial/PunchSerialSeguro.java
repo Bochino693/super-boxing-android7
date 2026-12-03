@@ -56,12 +56,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * E um segundo plugin do mesmo .aar ("PunchSerialSeguro"); a camera continua
  * no PunchUsbSerial. As funcoes tem os mesmos nomes que o jogo ja usa.
- *
- * SEM JANELA (build 134): antes de abrir a janela de permissao USB, o jogo
- * tenta se liberar sozinho (UsbSemJanela): como aplicativo do sistema ou,
- * numa TV Box com root, por um processo root. Enquanto o root trabalha,
- * openPort responde "liberando ... sem janela" (o jogo espera e tenta de
- * novo). So se nada disso existir e que a janela aparece - uma vez so.
  */
 public class PunchSerialSeguro extends GodotPlugin {
 
@@ -73,14 +67,6 @@ public class PunchSerialSeguro extends GodotPlugin {
     private static final int RECEIVER_NOT_EXPORTED = 4;      // Context.RECEIVER_NOT_EXPORTED (API 33)
     private static final String ACAO_PERMISSAO = "com.lazersport.punch.SERIAL_PERMISSION";
     private static final Charset ASCII = Charset.forName("US-ASCII");
-    /** Quanto o processo root pode levar (inclui a pessoa tocar "Permitir" no SuperSU). */
-    private static final long ESPERA_RAIZ_MS = 25000L;
-    private static final int SEM_JANELA_PRONTO = 0;
-    private static final int SEM_JANELA_ANDAMENTO = 1;
-    private static final int SEM_JANELA_NAO_DEU = 2;
-    private static final int RAIZ_DESCONHECIDA = 0;
-    private static final int RAIZ_FUNCIONA = 1;
-    private static final int RAIZ_NAO_TEM = 2;
 
     private final Object linhasLock = new Object();
     private final ArrayDeque<String> linhas = new ArrayDeque<String>();
@@ -91,13 +77,6 @@ public class PunchSerialSeguro extends GodotPlugin {
     private final ExecutorService varredor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean varrendo = new AtomicBoolean(false);
     private final Set<Integer> permissaoPedida = Collections.synchronizedSet(new HashSet<Integer>());
-    /** Aparelhos (deviceId) que ja tiveram a tentativa sem janela nesta execucao. */
-    private final Set<Integer> semJanelaTentado = Collections.synchronizedSet(new HashSet<Integer>());
-    private final AtomicBoolean raizRodando = new AtomicBoolean(false);
-    private volatile int raiz = RAIZ_DESCONHECIDA;
-    private volatile String relatoRaiz = "";
-    /** Por onde o Arduino foi liberado nesta execucao (diagnostico). */
-    private volatile String modoUsb = "";
 
     private volatile UsbSerialPort porta;
     private volatile Leitor leitor;
@@ -296,13 +275,6 @@ public class PunchSerialSeguro extends GodotPlugin {
             final UsbManager m = usb();
             if (m == null) return falhar("tela Android ainda nao esta disponivel");
             if (!m.hasPermission(dev)) {
-                // PRIMEIRO SEM JANELA: aplicativo do sistema ou root.
-                int semJanela = tentarSemJanela(m, dev);
-                if (semJanela == SEM_JANELA_ANDAMENTO) {
-                    return falhar("liberando o Arduino sem janela - aguarde");
-                }
-            }
-            if (!m.hasPermission(dev)) {
                 // UMA janela por aparelho e por execucao, nunca com outra aberta.
                 if (!usbPermissionPending() && permissaoPedida.add(dev.getDeviceId())) {
                     final Activity host = getActivity();
@@ -322,12 +294,9 @@ public class PunchSerialSeguro extends GodotPlugin {
                         }
                     });
                 }
-                modoUsb = "janela";
                 return falhar("autorize o Arduino: marque a caixa da janela e toque OK (so na 1a vez)");
             }
             permissaoPedida.remove(dev.getDeviceId());
-            // Ja tinha a permissao ao chegar aqui: foi o proprio Android ("Usar por padrao").
-            if (modoUsb.length() == 0) modoUsb = "android";
             List<UsbSerialPort> portas = driver.getPorts();
             if (portas == null || portas.isEmpty()) return falhar("adaptador USB serial nao possui porta");
             conexao = m.openDevice(dev);
@@ -357,72 +326,6 @@ public class PunchSerialSeguro extends GodotPlugin {
     private boolean falhar(String msg) {
         erro = msg;
         return false;
-    }
-
-    // ------------------------------------------------------------ sem janela
-
-    /**
-     * Tenta liberar o aparelho SEM janela. Uma vez por aparelho e por
-     * execucao (o Arduino que reinicia volta com outro deviceId e ganha
-     * outra tentativa). O root roda numa thread propria: o quadro do jogo
-     * nunca espera por ele.
-     */
-    private int tentarSemJanela(UsbManager m, UsbDevice dev) {
-        if (m.hasPermission(dev)) return SEM_JANELA_PRONTO;
-        if (raizRodando.get()) return SEM_JANELA_ANDAMENTO;
-        if (!semJanelaTentado.add(dev.getDeviceId())) return SEM_JANELA_NAO_DEU;
-        Activity host = getActivity();
-        if (host == null) return SEM_JANELA_NAO_DEU;
-        final Context ctx = host.getApplicationContext();
-        // 1. Aplicativo do sistema (MANAGE_USB): na hora, sem processo extra.
-        if (UsbSemJanela.peloSistema(ctx, m, dev)) {
-            modoUsb = "sistema";
-            return SEM_JANELA_PRONTO;
-        }
-        // 2. Root. Sem su (ou recusado) uma vez, nao se tenta mais nesta execucao.
-        if (raiz == RAIZ_NAO_TEM) return SEM_JANELA_NAO_DEU;
-        if (!raizRodando.compareAndSet(false, true)) return SEM_JANELA_ANDAMENTO;
-        try {
-            Thread t = new Thread("PunchSemJanela") {
-                @Override
-                public void run() {
-                    try {
-                        String r = UsbSemJanela.comRaiz(ctx, ESPERA_RAIZ_MS);
-                        relatoRaiz = r;
-                        if (r.startsWith("OK")) {
-                            raiz = RAIZ_FUNCIONA;
-                            modoUsb = "root";
-                        } else {
-                            raiz = RAIZ_NAO_TEM;
-                        }
-                    } catch (Throwable t) {
-                        relatoRaiz = "ERRO " + mensagem(t);
-                        raiz = RAIZ_NAO_TEM;
-                    } finally {
-                        raizRodando.set(false);
-                    }
-                }
-            };
-            t.setDaemon(true);
-            t.start();
-        } catch (Throwable t) {
-            raizRodando.set(false);
-            raiz = RAIZ_NAO_TEM;
-            return SEM_JANELA_NAO_DEU;
-        }
-        return SEM_JANELA_ANDAMENTO;
-    }
-
-    /**
-     * Por onde o Arduino foi liberado: "android" (permissao que o Android ja
-     * tinha - "Usar por padrao"), "sistema", "root" ou "janela" (pediu a
-     * janela). Mais o resultado do root, se ele foi tentado.
-     */
-    @UsedByGodot
-    public String getUsbAccessMode() {
-        String r = relatoRaiz;
-        String m = modoUsb.length() > 0 ? modoUsb : "-";
-        return r.length() > 0 ? m + " (root: " + r + ")" : m;
     }
 
     @UsedByGodot

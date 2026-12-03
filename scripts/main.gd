@@ -143,8 +143,16 @@ const SACO_SOCORRO_Y = SACO_ESTADO_Y + SACO_ESTADO_H + 24.0
 ## Os passos "vel_sobe"/"vel_desce" em PASSOS ficam em SACO_VEL_Y + 110.
 const SACO_VEL_Y = SACO_SOCORRO_Y + 200.0
 
-## A seção "ABRIR O JOGO AO LIGAR A TV", embaixo do SALDO (página OPERAÇÃO).
-const INICIO_TV_Y = 1320.0
+## O RANKING NA PRIMEIRA PÁGINA (build 135): o ZERAR RANKING morava só no
+## fim da página DADOS, rolando, no meio do APAGAR — o operador abria as
+## CONFIGURAÇÕES e não achava. Agora ele fica na OPERAÇÃO, logo embaixo do
+## SALDO, à vista sem rolar. Faz o mesmo que o "RANKING + FOTOS" da DADOS
+## (mesma confirmação, mesma faxina das fotos), que continua lá.
+const RANKING_OP_Y = 1320.0
+const RANKING_OP_H = 170.0
+
+## A seção "ABRIR O JOGO AO LIGAR A TV", embaixo do RANKING (página OPERAÇÃO).
+const INICIO_TV_Y = RANKING_OP_Y + RANKING_OP_H + 20.0
 
 ## A seção dos STARTS (build 129) entra logo embaixo dos MELHORES DA CASA
 ## e empurra as outras três 230 px para baixo (a página rola).
@@ -163,6 +171,8 @@ const BOTOES_SIMPLES = {
 	"modo_ficha": Rect2(570, 406, 400, 68),
 	"mapear_start": Rect2(110, 620, 400, 68),
 	"mapear_credito": Rect2(570, 620, 400, 68),
+	# O ZERAR RANKING À VISTA (build 135): ver `_central_ranking_operacao`.
+	"zerar_ranking_op": Rect2(570, RANKING_OP_Y + 70.0, 400, 64),
 	# A TV BOX ABRE O JOGO SOZINHA (build 129): ver `_central_inicio_da_tv`.
 	"inicio_tv": Rect2(110, INICIO_TV_Y + 226.0, 400, 60),
 	"sair_tv": Rect2(570, INICIO_TV_Y + 226.0, 400, 60),
@@ -223,7 +233,7 @@ const BOTOES_SIMPLES = {
 const PAGINA_DO_CONTROLE = {
 	"fechar": -1, "padroes": -1, "salvar": -1,
 	"modo_livre": 0, "modo_ficha": 0, "mapear_start": 0, "mapear_credito": 0,
-	"inicio_tv": 0, "sair_tv": 0,
+	"inicio_tv": 0, "sair_tv": 0, "zerar_ranking_op": 0,
 	"vmin": 1, "vmax": 1, "referencia": 1, "curva": 1,
 	"usar_min": 1, "usar_ref": 1, "usar_max": 1, "auto_escala": 1,
 	"esquecer_escala": 1,
@@ -6154,7 +6164,9 @@ func _click_central(p: Vector2) -> void:
 			return
 		statistics = {}
 		_show_notice("ESTATÍSTICAS ZERADAS")
-	elif _tocou("zerar_ranking", p):
+	elif _tocou("zerar_ranking", p) or _tocou("zerar_ranking_op", p):
+		# O mesmo reset nas duas páginas (DADOS e OPERAÇÃO): uma ação só,
+		# uma confirmação só.
 		if not _confirmar("ranking"):
 			return
 		if faxina.rodando:
@@ -8311,7 +8323,28 @@ func _central_operacao() -> void:
 		],
 		1244.0, 20, Paleta.CREME
 	)
+	_central_ranking_operacao()
 	_central_inicio_da_tv()
+
+## O RANKING NA OPERAÇÃO (build 135): quantos estão na lista, a melhor
+## marca e o ZERAR RANKING. Pede confirmação (clicar de novo em até 4 s) e
+## leva junto as fotos, como o "RANKING + FOTOS" da página DADOS.
+func _central_ranking_operacao() -> void:
+	var y = RANKING_OP_Y
+	_secao(Rect2(80, y, 920, RANKING_OP_H), "RANKING", Paleta.VERMELHO)
+	var resumo = "LISTA VAZIA"
+	if ranking.size() > 0:
+		resumo = "%d NA LISTA  •  MELHOR %d" % [ranking.size(), _melhor()]
+	_texto_cabendo(resumo, y + 100.0, 20, Paleta.CREME, 420.0, 110.0)
+	_texto_cabendo(
+		"apagando as fotos…" if faxina.rodando else "zerar pede confirmação e apaga as fotos",
+		y + 140.0, 15, Paleta.AMBAR if faxina.rodando else Paleta.TINTA_FRACA, 420.0, 110.0
+	)
+	_botao(
+		BOTOES_SIMPLES["zerar_ranking_op"],
+		"APAGANDO…" if faxina.rodando else "ZERAR RANKING",
+		false, Paleta.VERMELHO, 19, faxina.rodando
+	)
 
 ## ABRIR O JOGO AO LIGAR A TV (build 133, o padrão do Strike Kids 8.8): o
 ## jogo não é mais a tela inicial da TV. O botão da esquerda só existe no
