@@ -1,4 +1,4 @@
-SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 135
+SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 136
 =================================================================
 
 ESTA VERSAO E PARA TV BOX COM PLACA DE VIDEO MALI-450 (TX9): Godot 3.6,
@@ -6,8 +6,20 @@ OpenGL ES 2.0. UM ARQUIVO SO: GERAR_APK_AGORA.bat gera o
 APK certo. Veja "GERAR O APK" mais abaixo.
 
 CONFIRA NA MAQUINA: o rodape da abertura e a Central mostram
-"BUILD 135". Se aparecer outro numero, o APK instalado e o antigo -
+"BUILD 136". Se aparecer outro numero, o APK instalado e o antigo -
 gere o APK de novo com GERAR_APK_AGORA.bat e instale por cima.
+
+O QUE A BUILD 136 MUDA (BASE: A 135) - O ZERAR RANKING MOSTRA A CONFIRMACAO
+----------------------------------------------------------------------------
+- Na 135 o primeiro aperto no ZERAR RANKING nao mudava nada na tela (o
+  aviso "CONFIRME" nao aparece mais em lugar nenhum) e parecia que o botao
+  nao funcionava. Agora:
+  * 1o aperto: o botao ACENDE e conta "APERTE DE NOVO - 4, 3, 2, 1"; a
+    linha de baixo diz "aperte de novo para apagar o ranking".
+  * 2o aperto (dentro dos 4 s): zera; a secao mostra "RANKING ZERADO"
+    (e depois "LISTA VAZIA") e "apagando as fotos..." enquanto apaga.
+  * Passou dos 4 s sem o 2o aperto: volta a "ZERAR RANKING", nada apagado.
+- O "RANKING + FOTOS" da pagina DADOS tambem acende ("APERTE DE NOVO").
 
 O QUE A BUILD 135 MUDA (BASE: A 133) - ZERAR RANKING NAS CONFIGURACOES
 ------------------------------------------------------------------------
