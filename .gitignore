@@ -39,3 +39,7 @@ tools/.previa_*.jpg
 # GERAR_APK extrai sozinho (android\build e o arquivo com a versão dele).
 .import/
 android/.build_version
+
+# Chave de criptografia do APK (gerada por tools\preparar_licenca.ps1).
+# NUNCA vai para o GitHub (repositório público).
+tools/.chave_cripto.txt
