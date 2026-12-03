@@ -17,8 +17,8 @@ extends Node
 ##   4) (opcional) Criptografia do PCK: impede abrir o APK e ler o código
 ##      (precisa de export templates próprios; ligada no preparar_licenca).
 ##
-## COMO O SERIAL ENTRA: o arquivo res://licenca_local.gd. No repositório ele
-## vem como EXEMPLO (placeholder). Antes de montar o APK, rode
+## COMO O SERIAL ENTRA: o arquivo licenca_local.gd (na raiz). No repositório
+## ele vem como EXEMPLO (placeholder). Antes de montar o APK, rode
 ## tools\preparar_licenca.ps1 -Serial <senha-da-máquina>.
 ##
 ## No EDITOR (desenvolvimento) o ativador não trava, pra você poder testar.
@@ -334,18 +334,58 @@ func _ajustar_tamanhos() -> void:
 
 
 # ---- Fonte / helpers de UI --------------------------------------------
+# Procura uma fonte de TEXTO do próprio jogo (qualquer .ttf/.otf), para a
+# tela do ativador não sair com letra minúscula na TV. Serve em todos os
+# jogos (fontes/ ou fonts/), sem depender de um .tres específico.
+
+const _R := "res" + "://"  # montado em pedaços: não vira dependência na lista da build
 
 func _carregar_fonte_base() -> void:
-	for caminho in ["res://fonts/padrao_g3.tres", "res://assets/fonts/padrao.tres"]:
+	var candidatos := [
+		"fonts/padrao_g3.tres", "assets/fonts/padrao.tres",
+		"fontes/titan.ttf", "fontes/titan_one.ttf",
+		"fontes/bungee.ttf", "fontes/opensans.ttf",
+		"fontes/Unbounded-Bold.ttf", "fontes/Sora-ExtraBold.ttf",
+		"fonts/Exo2-ExtraBold.ttf", "fonts/Exo2-Bold.ttf",
+		"fonts/titan.ttf", "fonts/Barlow-Bold.ttf",
+	]
+	for rel in candidatos:
+		var caminho : String = _R + rel
 		if ResourceLoader.exists(caminho):
 			_fonte_base = load(caminho)
 			return
+	# Nada nos nomes conhecidos: varre as pastas de fonte e pega a 1ª de texto.
+	var achada := _achar_fonte_ttf()
+	if achada != "" and ResourceLoader.exists(achada):
+		_fonte_base = load(achada)
+
+func _achar_fonte_ttf() -> String:
+	for base in [_R + "fontes", _R + "fonts", _R + "assets/fonts", _R + "assets/fontes", _R + "ui/fontes", _R + "ui/fonts"]:
+		var d := Directory.new()
+		if d.open(base) != OK:
+			continue
+		d.list_dir_begin(true, true)
+		var nome := d.get_next()
+		while nome != "":
+			if not d.current_is_dir():
+				var low := nome.to_lower()
+				if (low.ends_with(".ttf") or low.ends_with(".otf")) and low.find("simbolo") == -1 and low.find("emoji") == -1 and low.find("icon") == -1 and low.find("icone") == -1:
+					d.list_dir_end()
+					return base + "/" + nome
+			nome = d.get_next()
+		d.list_dir_end()
+	return ""
 
 func _fonte(tam: int):
 	if _fonte_base == null:
 		return null
 	if _fonte_base is DynamicFont:
 		var f : DynamicFont = _fonte_base.duplicate()
+		f.size = tam
+		return f
+	if _fonte_base is DynamicFontData:
+		var f := DynamicFont.new()
+		f.font_data = _fonte_base
 		f.size = tam
 		return f
 	return _fonte_base

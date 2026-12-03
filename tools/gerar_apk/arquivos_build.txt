@@ -417,3 +417,4 @@ tools/testes/queda_teste.gd
 tools/testes/queda_teste.tscn
 autoload/Licenca.gd
 licenca_local.gd
+tools/preparar_licenca.ps1

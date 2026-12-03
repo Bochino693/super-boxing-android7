@@ -75,5 +75,5 @@ else {
     Write-Host "Criptografia NAO ligada (modo normal, templates padrao)." -ForegroundColor DarkGray
 }
 
-Write-Host "Agora monte o APK:  GERAR_APK_AGORA.bat" -ForegroundColor Green
+Write-Host "Agora monte o APK normalmente (o GERAR_APK do jogo)." -ForegroundColor Green
 Write-Host "Depois, pra nao commitar a senha:  git checkout export_presets.cfg licenca_local.gd" -ForegroundColor DarkGray
