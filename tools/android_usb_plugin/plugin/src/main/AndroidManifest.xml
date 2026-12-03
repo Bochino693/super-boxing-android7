@@ -1,15 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 	<uses-feature android:name="android.hardware.usb.host" android:required="true"/>
 	<uses-feature android:name="android.hardware.camera.any" android:required="false"/>
 	<uses-feature android:name="android.hardware.camera.external" android:required="false"/>
 	<uses-permission android:name="android.permission.CAMERA"/>
-	<!-- ARDUINO SEM JANELA (build 134): so vale se o jogo for instalado como
-	     aplicativo do sistema (/system/priv-app). Num aplicativo comum o
-	     Android simplesmente nao concede, e nada muda. -->
-	<uses-permission android:name="android.permission.MANAGE_USB"
-		tools:ignore="ProtectedPermissions"/>
 
     <application android:resizeableActivity="true" android:hardwareAccelerated="true">
         <!--
@@ -20,8 +14,6 @@
         sem a marca ele não achava quem tinha o "Usar por padrão", não dava a
         permissão, e o jogo perguntava de novo a cada vez que a TV ligava.
         Com ela, a permissão vem no boot e o Arduino pergunta UMA vez só.
-        A atividade não lê nem grava nada: abrir antes do desbloqueio não
-        tem risco.
         -->
         <!--
         PERMISSÃO USB UMA VEZ SÓ, SEM MEXER NA TELA DO GODOT.
