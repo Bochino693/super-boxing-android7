@@ -1,11 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 	<uses-feature android:name="android.hardware.usb.host" android:required="true"/>
 	<uses-feature android:name="android.hardware.camera.any" android:required="false"/>
 	<uses-feature android:name="android.hardware.camera.external" android:required="false"/>
 	<uses-permission android:name="android.permission.CAMERA"/>
+	<!-- ARDUINO SEM JANELA (build 134): so vale se o jogo for instalado como
+	     aplicativo do sistema (/system/priv-app). Num aplicativo comum o
+	     Android simplesmente nao concede, e nada muda. -->
+	<uses-permission android:name="android.permission.MANAGE_USB"
+		tools:ignore="ProtectedPermissions"/>
 
     <application android:resizeableActivity="true" android:hardwareAccelerated="true">
+        <!--
+        DIRECTBOOTAWARE (build 133, o padrão do Strike Kids): o Arduino que
+        já está ligado quando a TV Box liga é visto pelo Android bem no começo
+        do boot, antes de o usuário ser "destravado" (Android 7+). Nesse
+        instante o Android só enxerga as telas marcadas como directBootAware:
+        sem a marca ele não achava quem tinha o "Usar por padrão", não dava a
+        permissão, e o jogo perguntava de novo a cada vez que a TV ligava.
+        Com ela, a permissão vem no boot e o Arduino pergunta UMA vez só.
+        A atividade não lê nem grava nada: abrir antes do desbloqueio não
+        tem risco.
+        -->
         <!--
         PERMISSÃO USB UMA VEZ SÓ, SEM MEXER NA TELA DO GODOT.
 
@@ -21,6 +38,7 @@
         -->
         <activity
             android:name="com.lazersport.punch.usbserial.UsbAttachActivity"
+            android:directBootAware="true"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"

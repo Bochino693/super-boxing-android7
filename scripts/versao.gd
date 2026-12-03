@@ -12,9 +12,9 @@ extends Reference
 ## NUMERO em um e escreva em NOTA o que mudou. Um carimbo que não sobe
 ## mente, e um carimbo que mente é pior do que carimbo nenhum.
 
-const NUMERO = 130
-const DATA = "27/11/2026"
-const NOTA = "Liso como o boliche: 30 quadros travados na batida da TV (plugin PunchQuadros) e a linha do jogo na frente do processador; o soco forte demais (\"CURTO\" na placa) conta como o mais forte em vez de sumir e devolver a ficha; a placa que cai no meio da luta é esperada (9 s) em vez de encerrar; o 2º soco mostra a força DELE e depois o mais forte é apresentado (é ele que vai para o ranking); nocaute com queda física (joelhos cedem, senta, desaba de costas, poeira e baque na lona); pele lisa, sem os gomos pintados"
+const NUMERO = 134
+const DATA = "03/12/2026"
+const NOTA = "Arduino sem janela: numa TV Box com root, ou com o jogo instalado como aplicativo do sistema, o jogo se libera sozinho, sem janela nenhuma, nem na primeira vez; sem isso, a janela aparece UMA vez e o \"Usar por padrão\" vale depois de desligar. Mais a 133 (inicialização igual ao Strike Kids 8.8), 132 (setas da Central), 131 (todo soco conta, nota segue a força) e 130 (liso, queda física, pele lisa)"
 
 ## Rodapé da abertura: cabe em uma linha discreta.
 static func curta() -> String:

@@ -366,6 +366,7 @@ tools/android_usb_plugin/plugin/src/main/AndroidManifest.xml
 tools/android_usb_plugin/plugin/src/main/java/com/lazersport/punch/usbserial/GodotAndroidPlugin.kt
 tools/android_usb_plugin/plugin/src/main/java/com/lazersport/punch/usbserial/PunchSerialSeguro.java
 tools/android_usb_plugin/plugin/src/main/java/com/lazersport/punch/usbserial/UsbAttachActivity.kt
+tools/android_usb_plugin/plugin/src/main/java/com/lazersport/punch/usbserial/UsbSemJanela.java
 tools/android_usb_plugin/plugin/src/main/res/xml/punch_usb_devices.xml
 tools/android_usb_plugin/serial_seguro/incluir_serial_seguro.py
 tools/android_usb_plugin/serial_seguro/stubs/com/hoho/android/usbserial/driver/UsbSerialDriver.java
@@ -409,6 +410,8 @@ tools/simplificar_boxeador.py
 tools/som_tv_feito.json
 tools/testes/arena_teste.gd
 tools/testes/arena_teste.tscn
+tools/testes/navegacao_teste.gd
+tools/testes/navegacao_teste.tscn
 tools/testes/partida_teste.gd
 tools/testes/partida_teste.tscn
 tools/testes/queda_teste.gd
