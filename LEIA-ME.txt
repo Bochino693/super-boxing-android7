@@ -1,4 +1,4 @@
-SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 139
+SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 140
 =================================================================
 
 ESTA VERSAO E PARA TV BOX COM PLACA DE VIDEO MALI-450 (TX9): Godot 3.6,
@@ -6,8 +6,45 @@ OpenGL ES 2.0. UM ARQUIVO SO: GERAR_APK_AGORA.bat gera o
 APK certo. Veja "GERAR O APK" mais abaixo.
 
 CONFIRA NA MAQUINA: o rodape da abertura e a Central mostram
-"BUILD 139". Se aparecer outro numero, o APK instalado e o antigo -
+"BUILD 140". Se aparecer outro numero, o APK instalado e o antigo -
 gere o APK de novo com GERAR_APK_AGORA.bat e instale por cima.
+
+O QUE A BUILD 140 MUDA (BASE: A 139) - O SACO QUE EMPERRA PARA DESCER
+-----------------------------------------------------------------------
+- POR QUE EMPERRAVA. Sem fim de curso, o saco sobe POR TEMPO. Para o
+  tambor dar as mesmas voltas nos dois sentidos, a subida precisa passar
+  um pouquinho do necessario (com 1,4 s a corda ia desenrolando e o
+  tambor dava uma volta a mais embaixo; com 1,6 s as voltas ficam
+  iguais). Esse "pouquinho a mais" termina com o motor PUXANDO a bola
+  contra o topo. Parado, a ponte H freia e segura a corda esticada: a
+  bola fica PRENSADA la em cima. As vezes ela nao cai na descida
+  seguinte: a corda solta, embola e o saco "emperra para cair". Quanto
+  maior a subida, mais prensa (1,8 s emperrava sempre).
+- O QUE MUDA (FIRMWARE V14): logo depois de cada subida que chega ao topo
+  (inclusive o RECOLHE ao ligar a maquina), a placa desce 0,08 s - cerca
+  de 3,5% do curso - e a bola sai da prensa e fica pendurada, solta.
+  Esse alivio ENTRA NA CONTA da placa: a descida seguinte anda so o que
+  falta, entao as voltas do tambor continuam iguais e a SUBIDA 1,6 s
+  continua valendo. O jogo ve o saco "em cima" como antes.
+- CONFIGURACAO DE FABRICA (equilibrada): DESCIDA 1,8 s, SUBIDA 1,6 s,
+  velocidade SOBE 80% e DESCE 60%, pausa 350 ms. Nao mexa nas
+  velocidades para resolver o emperrar: o saco anda por tempo, e mudar a
+  velocidade muda quanto ele anda (desequilibra as voltas).
+- PRECISA GRAVAR O V14 NO NANO (o alivio e da placa). Mesmos fios, mesmo
+  jeito do V13: ARDUINO_SENSOR_DE_FEIXE_LM393.ino, placa Arduino Nano,
+  processador ATmega328P (ou "Old Bootloader" se der erro). A EEPROM
+  (tempos, posicao do saco, repouso do feixe) continua valendo. A placa
+  responde READY,PUNCH_OPTICAL,V14-MH-LM393 e o aviso da Central (aba
+  SACO) "Grave o V14" some. Sem o V14 o APK 140 funciona igual a 139.
+- SE AINDA EMPERRAR com o V14: olhe ONDE. Bola parada la em cima com a
+  corda frouxa = ainda presa no topo (mecanica: algo prende a bola alem
+  da tensao da corda). Bola que desce e para no meio = a corda embola no
+  tambor. Em qualquer caso, o que resolve de vez e um FIM DE CURSO em cima.
+- Teste novo no PC: tools/testes/firmware/rodar.sh compila o .ino de
+  verdade com um Arduino falso e um modelo fisico do saco, e confere o
+  alivio com motor ideal e com motor "duro" (zona morta de 15%, 22% e
+  30%): a bola sai da prensa, o fundo nao se mexe em 20 partidas e nunca
+  desce mais fundo que sem o alivio.
 
 O QUE A BUILD 139 MUDA (BASE: A 138) - SUBIDA DO SACO 1,6 s
 -------------------------------------------------------------
