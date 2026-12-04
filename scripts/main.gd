@@ -5744,10 +5744,21 @@ func _ponto_do_controle(chave: String, p: Vector2) -> Vector2:
 ## Um clique acertou este controle? Junta as três perguntas que sempre
 ## andavam juntas: está nesta página, o papel rolou, e o ponto caiu dentro.
 func _tocou(chave: String, p: Vector2) -> bool:
-	if not _visivel_na_pagina(chave):
+	if not _visivel_na_pagina(chave) or not _na_janela(chave, p):
 		return false
 	var r: Rect2 = BOTOES_SIMPLES[chave]
 	return r.has_point(_ponto_do_controle(chave, p))
+
+## UM CONTROLE QUE ROLA SÓ É TOCADO DENTRO DA JANELA QUE ROLA (build 137).
+##
+## O que passou para baixo do rodapé (ou para cima do cabeçalho) está
+## ESCONDIDO, e o clique naquele ponto é do botão fixo que está por cima.
+## Sem isto, na página GOLPE o ENVIAR CONFIG — escondido atrás do rodapé —
+## respondia no lugar do RESTAURAR PADRÕES, pelo controle e pelo toque.
+func _na_janela(chave: String, p: Vector2) -> bool:
+	if int(PAGINA_DO_CONTROLE.get(chave, -1)) < 0:
+		return true
+	return p.y >= CENTRAL_TOPO and p.y <= CENTRAL_BASE
 
 ## ============================================================ CONTROLE
 ## A Central era só de mouse, e a TV Box só tem o controle remoto. Cada
@@ -5920,6 +5931,10 @@ func _navegar_central_pelo_controle(tecla: int, repetindo: bool) -> bool:
 			if alvos.empty():
 				return true
 			_foco_central = int(clamp(_foco_central, 0, alvos.size() - 1))
+			# O foco pode estar fora da janela (trocou de aba, a página
+			# voltou ao topo): rola até ele antes de apertar, para o OK
+			# cair no botão que o anel mostra.
+			_rolar_ate_o_foco(alvos[_foco_central])
 			_click_central(_rect_na_tela(alvos[_foco_central]).get_center())
 			return true
 		KEY_BACK, KEY_ESCAPE:
@@ -5938,14 +5953,17 @@ func _navegar_central_pelo_controle(tecla: int, repetindo: bool) -> bool:
 		_foco_central = melhor
 		sons.play("tick", -14.0)
 	# A página rola para o foco ficar à vista.
-	var alvo: Dictionary = lista[_foco_central]
-	if not bool(alvo["fixo"]):
-		var r: Rect2 = alvo["r"]
-		if r.position.y - central_rolagem < 380.0:
-			central_rolagem = clamp(r.position.y - 380.0, 0.0, _rolagem_maxima())
-		elif r.end.y - central_rolagem > 1740.0:
-			central_rolagem = clamp(r.end.y - 1740.0, 0.0, _rolagem_maxima())
+	_rolar_ate_o_foco(lista[_foco_central])
 	return true
+
+func _rolar_ate_o_foco(alvo: Dictionary) -> void:
+	if bool(alvo["fixo"]):
+		return
+	var r: Rect2 = alvo["r"]
+	if r.position.y - central_rolagem < 380.0:
+		central_rolagem = clamp(r.position.y - 380.0, 0.0, _rolagem_maxima())
+	elif r.end.y - central_rolagem > 1740.0:
+		central_rolagem = clamp(r.end.y - 1740.0, 0.0, _rolagem_maxima())
 
 ## O anel do foco, por cima de tudo na Central.
 func _draw_foco_da_central() -> void:
@@ -5974,7 +5992,7 @@ func _click_central(p: Vector2) -> void:
 		return
 	# Passos depois: são a maioria dos cliques.
 	for chave in PASSOS:
-		if not _visivel_na_pagina(chave):
+		if not _visivel_na_pagina(chave) or not _na_janela(chave, p):
 			continue
 		if _passo_menos(chave).has_point(_ponto_do_controle(chave, p)):
 			_ajustar(chave, -1)
@@ -6259,6 +6277,12 @@ func _click_central(p: Vector2) -> void:
 		_iniciar_serial()
 		_show_notice("PROCURANDO O ARDUINO DE NOVO, DO ZERO")
 	elif _tocou("padroes", p):
+		# BUILD 137: DOIS APERTOS, como o ZERAR RANKING. Era um OK só, e o
+		# aviso "PADRÕES RESTAURADOS" não aparece mais em lugar nenhum: um
+		# toque sem querer no rodapé (ele fica sempre à vista, ao lado do
+		# SALVAR) apagava em silêncio a regulagem do golpe e do sensor.
+		if not _confirmar("padroes"):
+			return
 		game_mode = "free"
 		porta_configurada = ""
 		hit_min_speed = ScoreCurve.DEFAULT_MIN_SPEED
@@ -8235,7 +8259,12 @@ func _draw_central() -> void:
 	_abas_da_central()
 	_barra_de_rolagem()
 
-	_botao(BOTOES_SIMPLES["padroes"], "RESTAURAR PADRÕES", false, Paleta.AMBAR, 19)
+	var restaurando = _confirmando("padroes")
+	_botao(
+		BOTOES_SIMPLES["padroes"],
+		"APERTE DE NOVO  •  %d" % int(max(1.0, ceil(confirm_until - animation_time))) if restaurando else "RESTAURAR PADRÕES",
+		restaurando, Paleta.AMBAR, 19
+	)
 	_botao(BOTOES_SIMPLES["salvar"], "SALVAR E FECHAR", true, Paleta.VERDE, 21)
 	_texto(
 		"Controle remoto: setas escolhem  •  OK aperta  •  Voltar fecha",
@@ -8362,6 +8391,11 @@ func _central_ranking_operacao() -> void:
 	elif confirmando:
 		linha = "aperte de novo para apagar o ranking"
 		cor_linha = Paleta.AMBAR
+	elif SettingsStore.recuperou():
+		# BUILD 137: o arquivo principal chegou estragado (energia cortada
+		# no meio de uma gravação) e o ranking voltou de uma das cópias.
+		linha = "ranking e ajustes recuperados da cópia de segurança"
+		cor_linha = Paleta.VERDE
 	_texto_cabendo(linha, y + 140.0, 15, cor_linha, 420.0, 110.0)
 	var rotulo = "ZERAR RANKING"
 	if faxina.rodando:

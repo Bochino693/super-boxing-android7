@@ -12,9 +12,9 @@ extends Reference
 ## NUMERO em um e escreva em NOTA o que mudou. Um carimbo que não sobe
 ## mente, e um carimbo que mente é pior do que carimbo nenhum.
 
-const NUMERO = 136
-const DATA = "03/12/2026"
-const NOTA = "ZERAR RANKING que mostra a confirmação: no 1º aperto o botão acende e conta APERTE DE NOVO • 4…1; no 2º zera e mostra RANKING ZERADO (CONFIGURAÇÕES, página OPERAÇÃO, embaixo do SALDO; o da página DADOS também). Mais a 135 (ZERAR RANKING na OPERAÇÃO, Arduino como na 133), 133 (inicialização igual ao Strike Kids 8.8), 132 (setas da Central) e 131 (todo soco conta)"
+const NUMERO = 137
+const DATA = "04/12/2026"
+const NOTA = "RANKING E AJUSTES À PROVA DE QUEDA DE ENERGIA (cópia anterior + cópia de segurança a cada 2 min; o arquivo estragado não zera mais tudo), SUBIDA DO SACO 1,4 s de fábrica (1,8 s travava a descida; o 1,8 s gravado vira 1,4 s uma vez) e WEBCAM QUE CAI (extensor USB) volta sozinha em segundos, sem desistir; RESTAURAR PADRÕES pede 2 apertos. Mais a 136 (ZERAR RANKING com confirmação)"
 
 ## Rodapé da abertura: cabe em uma linha discreta.
 static func curta() -> String:

@@ -179,6 +179,7 @@ func ao_voltar() -> void:
 			_registro("a webcam foi solta com o jogo escondido: abrindo de novo")
 			_uvc_teve_video = false
 			_uvc_parada = false
+			_uvc_religada_em_ms = 0
 			_sem_video_desde_ms = 0
 			_uvc_quadro_ms = 0
 			_uvc_proximo_religar_ms = Time.get_ticks_msec() + 1000
@@ -397,6 +398,7 @@ func _mudar_caca(nova: int, agora: int, porque: String) -> void:
 		if CameraServer.has_method("set_monitoring_feeds"):
 			CameraServer.call("set_monitoring_feeds", false)
 		_uvc_parada = false
+		_uvc_religada_em_ms = 0
 		_uvc_proximo_religar_ms = 0
 		status = "PROCURANDO A WEBCAM (PLUGIN)…"
 
@@ -586,12 +588,18 @@ func _vigiar_webcam_android(agora: int) -> void:
 		# nativo) e na memória do sistema; na build 98 isso acontecia a cada
 		# poucos segundos e a TV Box derrubava o launcher e o jogo. Então: no
 		# máximo a cada 30 s, no máximo 3 vezes por abertura do jogo.
-		var pode = janelas_liberadas and _reaberturas < REABERTURAS_MAXIMAS \
-			and agora - _reaberta_em_ms >= SEM_VIDEO_REABRIR_MS
+		# BUILD 137 (EXTENSOR USB): depois das três reaberturas rápidas a
+		# câmera não é mais abandonada pela sessão inteira — ela continua
+		# sendo reaberta, só que espaçado (a cada 2 minutos, e ainda só na
+		# tela de espera). Com cabo comprido a webcam às vezes abre "muda"
+		# na primeira ligada e só volta numa reabertura mais tarde.
+		var intervalo = SEM_VIDEO_REABRIR_MS if _reaberturas < REABERTURAS_MAXIMAS \
+			else SEM_VIDEO_REABRIR_LENTO_MS
+		var pode = janelas_liberadas and agora - _reaberta_em_ms >= intervalo
 		if demorou and pode:
 			_reaberturas += 1
 			_reaberta_em_ms = agora
-			_registro("reabrindo do zero, %d de %d (%s)" % [_reaberturas, REABERTURAS_MAXIMAS, situacao])
+			_registro("reabrindo do zero, tentativa %d (%s)" % [_reaberturas, situacao])
 			_android_bridge.call("stopUvcCamera")
 			_sem_video_desde_ms = agora
 			_uvc_proximo_religar_ms = agora + 3000
@@ -603,18 +611,61 @@ func _vigiar_webcam_android(agora: int) -> void:
 		_registro(situacao)
 		_requisitar_webcam_usb_android(true)
 		return
+	# ======================================================================
+	# JÁ TEVE VÍDEO E OS QUADROS PARARAM: A WEBCAM CAIU.
+	#
+	# Com EXTENSOR USB isto acontece de verdade: o cabo comprido derruba a
+	# tensão, a webcam some do barramento por um instante e volta. Antes o
+	# jogo parava, religava e esperava 15 s CEGO antes de olhar de novo —
+	# se a reabertura falhasse (a webcam ainda voltando), eram 18 s por
+	# tentativa e a pessoa jogava a rodada sem foto.
+	#
+	# Agora, depois de religar, o jogo confere a cada 2 s o que o plugin
+	# diz: se a abertura FALHOU, solta e tenta de novo logo (2 s, 4 s, …
+	# até 10 s entre tentativas, sem limite de vezes); se ainda está
+	# abrindo, espera até 15 s, como antes. Soltar uma câmera que falhou
+	# não fecha aparelho nenhum: só zera a falha guardada no plugin.
+	# ======================================================================
 	if _uvc_parada:
 		_uvc_parada = false
-		_uvc_proximo_religar_ms = agora + 15000
+		_uvc_religada_em_ms = agora
+		_uvc_proximo_religar_ms = agora + 2000
 		_android_bridge.call("startUvcCamera")
 		_requisitar_webcam_usb_android(true)
+		_registro("religando a webcam")
+		return
+	if _uvc_religada_em_ms > 0:
+		var como = str(_android_bridge.call("getUvcStatus")) if _ponte_tem("getUvcStatus") else ""
+		var falhou = _abertura_falhou(como)
+		if not falhou and agora - _uvc_religada_em_ms < ESPERA_DA_RELIGADA_MS:
+			# Ainda abrindo, ou a webcam ainda não voltou ao barramento.
+			# Pedir de novo não custa nada: o plugin ignora o pedido se já
+			# está abrindo, e abre na hora se a webcam acabou de reaparecer.
+			_android_bridge.call("startUvcCamera")
+			_uvc_proximo_religar_ms = agora + 2000
+			return
+		if falhou:
+			_tentativas_recusadas += 1
+			_registro("a webcam não voltou (%s)" % como)
 	else:
-		_uvc_parada = true
-		_uvc_proximo_religar_ms = agora + 3000
-		_android_bridge.call("stopUvcCamera")
-		if _uvc_teve_video:
-			status = "CÂMERA DESCONECTADA — RECONECTE A WEBCAM"
-			estado = Estado.SUBINDO
+		_quedas_da_webcam += 1
+		_registro("a webcam parou de mandar imagem (queda %d)" % _quedas_da_webcam)
+	_uvc_religada_em_ms = 0
+	_uvc_parada = true
+	var espera = int(min(RECUSA_ESPERA_MAXIMA_MS, 2000 * max(1, _tentativas_recusadas)))
+	_uvc_proximo_religar_ms = agora + espera
+	_android_bridge.call("stopUvcCamera")
+	status = "CÂMERA CAIU — RECONECTANDO SOZINHA…"
+	estado = Estado.SUBINDO
+
+## Quando a webcam que caiu foi religada (0 = não está religando).
+var _uvc_religada_em_ms = 0
+## Quantas vezes a webcam caiu nesta sessão (vai para o diário).
+var _quedas_da_webcam = 0
+## Quanto esperar uma religada que ainda não falhou nem deu vídeo.
+const ESPERA_DA_RELIGADA_MS = 15000
+## Depois das reaberturas rápidas, uma a cada 2 minutos (tela de espera).
+const SEM_VIDEO_REABRIR_LENTO_MS = 120000
 
 ## Sem vídeo desde quando (0 = ainda não começou a esperar).
 var _sem_video_desde_ms = 0
@@ -666,6 +717,9 @@ func _iniciar_uvc_android() -> void:
 	# volta em milissegundos): a próxima tentativa vem logo.
 	_uvc_proximo_religar_ms = Time.get_ticks_msec() + 1000
 	_uvc_parada = false
+	# Uma abertura pedida aqui ganha o mesmo prazo de uma religada: o vigia
+	# não a derruba antes de ela ter tempo de dar vídeo.
+	_uvc_religada_em_ms = Time.get_ticks_msec()
 	if _feed != null or (_servidor_tem_camera() and not _ponte_tem_camera()):
 		return
 	if _ponte_tem("startUvcCamera"):
@@ -724,6 +778,9 @@ func _amostrar_uvc_android(agora: int) -> bool:
 	if largura <= 0 or altura <= 0 or dados.size() != largura * altura * 4:
 		return false
 	_uvc_quadro_ms = agora
+	if _uvc_religada_em_ms > 0 and _quedas_da_webcam > 0:
+		_registro("a webcam voltou depois de %d queda(s)" % _quedas_da_webcam)
+	_uvc_religada_em_ms = 0
 	_uvc_teve_video = true
 	_sem_video_desde_ms = 0
 	_tentativas_recusadas = 0

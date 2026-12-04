@@ -1,4 +1,4 @@
-SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 136
+SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 137
 =================================================================
 
 ESTA VERSAO E PARA TV BOX COM PLACA DE VIDEO MALI-450 (TX9): Godot 3.6,
@@ -6,8 +6,55 @@ OpenGL ES 2.0. UM ARQUIVO SO: GERAR_APK_AGORA.bat gera o
 APK certo. Veja "GERAR O APK" mais abaixo.
 
 CONFIRA NA MAQUINA: o rodape da abertura e a Central mostram
-"BUILD 136". Se aparecer outro numero, o APK instalado e o antigo -
+"BUILD 137". Se aparecer outro numero, o APK instalado e o antigo -
 gere o APK de novo com GERAR_APK_AGORA.bat e instale por cima.
+
+O QUE A BUILD 137 MUDA (BASE: A 136) - RANKING E AJUSTES NAO SOMEM MAIS
+-------------------------------------------------------------------------
+- RANKING E AJUSTES A PROVA DE QUEDA DE ENERGIA. Ate a 136 havia UM
+  arquivo so de ajustes (ranking, tempo do saco, botoes, sensor, camera).
+  Cortar a energia logo depois de uma gravacao podia deixar esse arquivo
+  vazio ou pela metade; na ligada seguinte o jogo nao conseguia ler e
+  subia com TUDO no padrao: ranking zerado e subida do saco de volta para
+  1,8 s. Agora o jogo guarda geracoes:
+    punch_challenge_settings.json     a gravacao atual
+    punch_challenge_settings.bak      a gravacao anterior
+    punch_challenge_settings.seguro   copia de seguranca (no maximo uma a
+                                      cada 2 minutos - a que ja esta no
+                                      disco quando a energia cai)
+  Ao ligar, vale a copia INTEIRA mais nova. Quando o jogo precisou usar
+  uma copia, a pagina OPERACAO da Central mostra, embaixo do RANKING:
+  "ranking e ajustes recuperados da copia de seguranca".
+- ATENCAO: DESINSTALAR O JOGO APAGA O RANKING E OS AJUSTES (o Android 7
+  apaga a pasta do app junto). Para atualizar, instale o APK novo POR
+  CIMA, sem desinstalar. Se a TV disser "nao pode instalar", o APK novo e
+  de numero MENOR que o instalado: gere de novo a partir do main.
+- SUBIDA DO SACO: 1,4 s DE FABRICA. Com 1,8 s o motor puxava a bola alem
+  do topo e travava a descida seguinte. Quem esta com 1,8 s gravado passa
+  para 1,4 s uma vez so; qualquer outro valor regulado na Central (aba
+  SACO, SUBIDA) fica como esta. A descida continua 1,8 s. A placa recebe o
+  tempo novo ao conectar e guarda na EEPROM: NAO precisa regravar o
+  Arduino (o .ino tambem passou a nascer com 1,4 s, so para placa nova).
+- WEBCAM NO EXTENSOR USB: quando a webcam cai (o cabo comprido derruba a
+  tensao e ela some do USB por um instante), o jogo religa sozinho e
+  confere a cada 2 s; se a abertura falhar, tenta de novo em 2, 4, 6...
+  ate 10 s entre tentativas, sem limite. Antes eram 18 s cegos por
+  tentativa. Webcam que abre "muda" no comeco continua sendo reaberta (a
+  cada 2 minutos, na tela de espera) em vez de desistir apos 3 vezes.
+  Ainda assim: prefira extensor USB ATIVO (com fonte ou repetidor) e o
+  mais curto possivel - extensor passivo comprido e a causa da queda.
+- RESTAURAR PADROES (rodape da Central) agora pede DOIS apertos, como o
+  ZERAR RANKING: no 1o o botao acende e conta "APERTE DE NOVO - 4..1".
+  Antes um OK sem querer no rodape apagava em silencio a regulagem do
+  golpe e do sensor (ranking e saco nunca foram mexidos por ele).
+- CORRIGIDO: na pagina GOLPE, o RESTAURAR PADROES (pelo controle ou pelo
+  toque) acionava o ENVIAR CONFIG, que fica escondido atras do rodape. O
+  OK agora so vale para o botao que esta a vista (testado em todos os 106
+  botoes das 5 abas), e a pagina rola ate o foco antes de apertar.
+- ATIVADOR (serial da maquina) LIGADO nesta versao, como no main atual
+  (autoload Licenca). Gere pelo GRAVAR_SERIAL.bat, como de costume.
+- Teste novo no PC: tools/testes/gravacao_teste.gd (simula arquivo vazio,
+  cortado e cheio de zeros e confere que o ranking volta).
 
 O QUE A BUILD 136 MUDA (BASE: A 135) - O ZERAR RANKING MOSTRA A CONFIRMACAO
 ----------------------------------------------------------------------------
