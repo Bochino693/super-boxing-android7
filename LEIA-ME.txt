@@ -1,4 +1,4 @@
-SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 138
+SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 139
 =================================================================
 
 ESTA VERSAO E PARA TV BOX COM PLACA DE VIDEO MALI-450 (TX9): Godot 3.6,
@@ -6,8 +6,23 @@ OpenGL ES 2.0. UM ARQUIVO SO: GERAR_APK_AGORA.bat gera o
 APK certo. Veja "GERAR O APK" mais abaixo.
 
 CONFIRA NA MAQUINA: o rodape da abertura e a Central mostram
-"BUILD 138". Se aparecer outro numero, o APK instalado e o antigo -
+"BUILD 139". Se aparecer outro numero, o APK instalado e o antigo -
 gere o APK de novo com GERAR_APK_AGORA.bat e instale por cima.
+
+O QUE A BUILD 139 MUDA (BASE: A 138) - SUBIDA DO SACO 1,6 s
+-------------------------------------------------------------
+- SUBIDA DO SACO: 1,6 s DE FABRICA (a descida continua 1,8 s). E o ponto
+  certo achado na maquina, entre o 1,8 s (o motor puxava a bola alem do
+  topo e travava a descida seguinte) e o 1,4 s da 137. Quem esta com
+  a subida de fabrica antiga gravada (1,4 s da 137/138 ou 1,8 s de antes
+  da 137) passa para 1,6 s UMA vez so; qualquer outro valor regulado na
+  Central (aba SACO, SUBIDA) fica como esta, e o que for regulado depois
+  desta build tambem fica.
+- A placa recebe o tempo ao conectar e guarda na EEPROM: NAO precisa
+  regravar o Arduino por causa disso (o .ino V13 tambem passou a nascer
+  com 1,6 s, so para placa nova).
+- Todo o resto e a 138 (primeiro soco, nota verdadeira, nocaute, firmware
+  V13 recomendado).
 
 O QUE A BUILD 138 MUDA (BASE: A 137) - O PRIMEIRO SOCO CONTA, NOTA VERDADEIRA
 ------------------------------------------------------------------------------

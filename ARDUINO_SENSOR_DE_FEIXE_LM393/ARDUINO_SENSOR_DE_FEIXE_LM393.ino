@@ -35,7 +35,7 @@
       continua valendo.
 
   O QUE MUDOU NA V12 (E A V10 QUE FUNCIONOU, MESMOS PINOS E LIGACAO):
-    - Tempo padrao 1,8 s para descer e 1,4 s para subir (build 137 do jogo;
+    - Tempo padrao 1,8 s para descer e 1,6 s para subir (build 139 do jogo;
       o jogo manda o tempo da Central e a placa guarda na EEPROM, entao
       NAO e preciso regravar a placa por causa disso).
     - MOTOR,RECOLHE = SUBIDA INTEIRA FORCADA (tempo de subida), mesmo que a contagem
@@ -250,7 +250,7 @@ uint8_t motorProximo = MOTOR_PARADO; /* o que fazer quando a pausa acabar */
    sobe exatamente o que desceu. Teto absoluto: um numero errado vindo do
    cabo nao vira motor ligado para sempre. */
 unsigned long motorDesceMs = 1800;   /* padrao: 1,8 s para descer */
-unsigned long motorSobeMs = 1400;    /* padrao: 1,4 s para subir (1,8 s puxava alem do topo e travava a descida) */
+unsigned long motorSobeMs = 1600;    /* padrao: 1,6 s para subir (1,8 s puxava alem do topo e travava a descida) */
 const unsigned long MOTOR_CURSO_MAX_MS = 15000;
 /* Tempo morto ao inverter o sentido: protege a ponte H e a reducao. */
 unsigned long motorPausaMs = 350;
