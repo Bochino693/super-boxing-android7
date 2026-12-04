@@ -62,11 +62,13 @@ var ligado = true
 ## cima até embaixo e subir de embaixo até em cima — um o inverso do
 ## outro. A placa conta onde o saco está pelo tempo.
 ##
-## BUILD 137: A SUBIDA DE FÁBRICA É 1,4 s. Com 1,8 s o motor puxava a
-## bola além do topo e a corda travava a descida seguinte; o operador
-## regulou 1,4 s na Central e não travou mais. Esse passa a ser o padrão.
+## BUILD 137: com 1,8 s de subida o motor puxava a bola além do topo e a
+## corda travava a descida seguinte; o operador regulou 1,4 s e não
+## travou mais. BUILD 139: A SUBIDA DE FÁBRICA É 1,6 s — o operador
+## regulou 1,6 s na máquina e achou o ponto certo (entre o 1,8 s que
+## travava no topo e o 1,4 s). A descida continua 1,8 s.
 const CURSO_DESCE_PADRAO = 1800
-const CURSO_SOBE_PADRAO = 1400
+const CURSO_SOBE_PADRAO = 1600
 var curso_ms = CURSO_DESCE_PADRAO
 var curso_sobe_ms = CURSO_SOBE_PADRAO
 ## Onde a placa diz que o saco está, em milésimos (0 = em cima).
@@ -367,7 +369,7 @@ func para_salvar() -> Dictionary:
 		"ligado": ligado, "curso_ms": curso_ms, "curso_sobe_ms": curso_sobe_ms,
 		"pausa_ms": pausa_ms, "fim_de_curso": fim_de_curso,
 		"vel_sobe": vel_sobe, "vel_desce": vel_desce,
-		"versao": 6,
+		"versao": 7,
 	}
 
 func carregar(dados: Dictionary) -> void:
@@ -385,9 +387,12 @@ func carregar(dados: Dictionary) -> void:
 		curso_ms = CURSO_DESCE_PADRAO
 		curso_sobe_ms = CURSO_SOBE_PADRAO
 	# BUILD 137: A SUBIDA DE 1,8 s (o padrão antigo, que travava a descida)
-	# vira 1,4 s UMA vez. Qualquer outro valor é regulagem do operador e
-	# fica como está.
+	# virava 1,4 s uma vez. BUILD 139: as duas subidas de fábrica antigas
+	# (1,8 s de antes da 137 e 1,4 s da 137/138) viram 1,6 s UMA vez.
+	# Qualquer outro valor é regulagem do operador e fica como está.
 	elif versao < 6 and curso_sobe_ms == 1800:
+		curso_sobe_ms = CURSO_SOBE_PADRAO
+	elif versao < 7 and curso_sobe_ms == 1400:
 		curso_sobe_ms = CURSO_SOBE_PADRAO
 	pausa_ms = int(clamp(int(dados.get("pausa_ms", 350)), 50, 2000))
 	fim_de_curso = false

@@ -5,7 +5,8 @@ extends SceneTree
 ## Simula o que a queda de energia faz com os arquivos (vazio, cortado,
 ## cheio de zeros) e confere que o jogo volta com o ranking da cópia mais
 ## nova que ainda estiver inteira. Confere também a subida do saco: o
-## 1,8 s antigo vira 1,4 s uma vez, e a regulagem do operador fica.
+## 1,8 s antigo e o 1,4 s da 137/138 viram 1,6 s uma vez, e a regulagem
+## do operador fica.
 ## Usa a pasta user:// do PC: os arquivos de ajustes que já estavam lá
 ## são guardados antes e devolvidos no fim.
 
@@ -163,17 +164,23 @@ func _testar_gravacao() -> void:
 func _testar_motor() -> void:
 	print("MOTOR:")
 	var s = SacoMotor.new()
-	_conferir(s.curso_sobe_ms == 1400 and s.curso_ms == 1800, "padrão: sobe 1,4 s, desce 1,8 s")
+	_conferir(s.curso_sobe_ms == 1600 and s.curso_ms == 1800, "padrão: sobe 1,6 s, desce 1,8 s")
 	s.carregar({})
-	_conferir(s.curso_sobe_ms == 1400, "sem ajuste gravado: sobe 1,4 s")
+	_conferir(s.curso_sobe_ms == 1600, "sem ajuste gravado: sobe 1,6 s")
 	s.carregar({"curso_ms": 1800, "curso_sobe_ms": 1800, "versao": 5})
-	_conferir(s.curso_sobe_ms == 1400, "1,8 s antigo (versão 5) vira 1,4 s")
+	_conferir(s.curso_sobe_ms == 1600, "1,8 s antigo (versão 5) vira 1,6 s")
 	_conferir(s.curso_ms == 1800, "descida fica 1,8 s")
+	s.carregar({"curso_ms": 1800, "curso_sobe_ms": 1400, "versao": 6})
+	_conferir(s.curso_sobe_ms == 1600 and s.curso_ms == 1800, "1,4 s da build 137/138 (versão 6) vira 1,6 s")
 	s.carregar({"curso_ms": 2000, "curso_sobe_ms": 1500, "versao": 5})
 	_conferir(s.curso_sobe_ms == 1500 and s.curso_ms == 2000, "regulagem do operador fica (1,5 s / 2,0 s)")
 	s.carregar({"curso_ms": 1800, "curso_sobe_ms": 1800, "versao": 6})
 	_conferir(s.curso_sobe_ms == 1800, "1,8 s escolhido DEPOIS da build 137 fica")
+	s.carregar({"curso_ms": 1800, "curso_sobe_ms": 1400, "versao": 7})
+	_conferir(s.curso_sobe_ms == 1400, "1,4 s escolhido DEPOIS da build 139 fica")
+	s.carregar({"curso_ms": 1800, "curso_sobe_ms": 1600, "versao": 7})
+	_conferir(s.curso_sobe_ms == 1600, "1,6 s gravado fica 1,6 s")
 	s.carregar({"curso_ms": 3500, "curso_sobe_ms": 3500, "versao": 4})
-	_conferir(s.curso_sobe_ms == 1400 and s.curso_ms == 1800, "ajuste de antes da build 111 vira o padrão")
+	_conferir(s.curso_sobe_ms == 1600 and s.curso_ms == 1800, "ajuste de antes da build 111 vira o padrão")
 	var salvo = s.para_salvar()
-	_conferir(int(salvo.get("versao", 0)) == 6, "grava versão 6")
+	_conferir(int(salvo.get("versao", 0)) == 7, "grava versão 7")

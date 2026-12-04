@@ -1,4 +1,4 @@
-SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 137
+SUPER BOXING - TV BOX MALI-450 (TX9) - OPENGL ES 2.0 - BUILD 139
 =================================================================
 
 ESTA VERSAO E PARA TV BOX COM PLACA DE VIDEO MALI-450 (TX9): Godot 3.6,
@@ -6,8 +6,86 @@ OpenGL ES 2.0. UM ARQUIVO SO: GERAR_APK_AGORA.bat gera o
 APK certo. Veja "GERAR O APK" mais abaixo.
 
 CONFIRA NA MAQUINA: o rodape da abertura e a Central mostram
-"BUILD 137". Se aparecer outro numero, o APK instalado e o antigo -
+"BUILD 139". Se aparecer outro numero, o APK instalado e o antigo -
 gere o APK de novo com GERAR_APK_AGORA.bat e instale por cima.
+
+O QUE A BUILD 139 MUDA (BASE: A 138) - SUBIDA DO SACO 1,6 s
+-------------------------------------------------------------
+- SUBIDA DO SACO: 1,6 s DE FABRICA (a descida continua 1,8 s). E o ponto
+  certo achado na maquina, entre o 1,8 s (o motor puxava a bola alem do
+  topo e travava a descida seguinte) e o 1,4 s da 137. Quem esta com
+  a subida de fabrica antiga gravada (1,4 s da 137/138 ou 1,8 s de antes
+  da 137) passa para 1,6 s UMA vez so; qualquer outro valor regulado na
+  Central (aba SACO, SUBIDA) fica como esta, e o que for regulado depois
+  desta build tambem fica.
+- A placa recebe o tempo ao conectar e guarda na EEPROM: NAO precisa
+  regravar o Arduino por causa disso (o .ino V13 tambem passou a nascer
+  com 1,6 s, so para placa nova).
+- Todo o resto e a 138 (primeiro soco, nota verdadeira, nocaute, firmware
+  V13 recomendado).
+
+O QUE A BUILD 138 MUDA (BASE: A 137) - O PRIMEIRO SOCO CONTA, NOTA VERDADEIRA
+------------------------------------------------------------------------------
+- O PRIMEIRO SOCO DEPOIS DA DESCIDA AGORA CONTA. Ate a 137 o primeiro
+  soco com o saco recem-descido se perdia quase sempre, por tres motivos
+  somados: (1) a placa deixa o feixe "surdo" um tempo depois de o motor
+  parar (para o tranco do saco nao virar soco) - 0,9 s no firmware V12;
+  (2) o jogo so mandava armar o sensor 1 s DEPOIS de a placa confirmar o
+  saco embaixo, e jogava fora qualquer soco que chegasse antes do "VAI";
+  (3) o V12 aprende o "repouso" do feixe com o saco LA EM CIMA - se a
+  palheta fica no feixe nessa hora, ele chega embaixo com o feixe ao
+  contrario e o primeiro soco vira "SUSTENTADO" e some.
+  Agora o jogo arma o sensor ainda na descida e o soco que chega assim
+  que o saco para JA COMECA A LUTA e conta. Com o firmware V12 (sem
+  regravar) o jogo ainda remede o repouso do feixe la embaixo, em
+  silencio, dentro do tempo surdo: o primeiro soco conta a partir de
+  0,9 s depois de o saco parar. Com o firmware V13 conta a partir de
+  0,3 s.
+- O SACO ASSENTANDO NAO VIRA NOTA. Com o feixe ouvindo mais cedo, o saco
+  que balanca ao parar e encosta devagar na tabua poderia marcar pontos
+  sozinho. No primeiro 1,2 s depois de o saco parar, um toque mais fraco
+  que o piso + 25% do caminho ate o soco de referencia e ignorado (fica
+  no Diario como "o saco assentando") e o sensor e rearmado na hora. Um
+  soco de verdade, mesmo fraco, passa disso.
+- NOTA VERDADEIRA. A nota do sensor agora e funcao SO da velocidade que a
+  tabua passou pelo feixe: soco mais forte -> saco bate mais forte na
+  tabua -> tabua sobe mais rapido -> palheta cruza o feixe em menos tempo
+  -> velocidade maior -> nota maior. O mesmo soco vale sempre a mesma
+  nota e um soco mais forte NUNCA marca menos. Ate a 137 havia um
+  sorteio de alguns por cento em cima da nota (para "variar"): no teste,
+  um soco 5% mais forte marcava MENOS em 8,6% das vezes. Isso acabou.
+  A regua continua a mesma (automatica, pela media da maquina): o soco de
+  referencia paga 5000, o soco no teto (VEL. MAX) paga ~9335 e o 9999 so
+  sai num soco 25% acima do teto. Abaixo do piso (FRACO) vale de 1 a 18.
+- NOCAUTE: o lutador cai de costas, as pernas ESTICAM na lona (um pouco
+  abertas, a bota de bico para cima e caida para fora) e ele FICA PARADO.
+  Antes ele ficava com os joelhos para cima e os pes plantados. No
+  knockdown do meio da rodada ele senta com as pernas esticadas, encolhe
+  e levanta, sem tranco.
+- FIRMWARE V13 (RECOMENDADO). A Central (aba SACO / diagnostico do motor)
+  mostra "MOTOR OK - FIRMWARE V12" e pede para gravar o V13 enquanto a
+  placa for V12. O V13 e o V12 com:
+    * feixe surdo so 0,3 s depois de o motor parar (era 0,9 s);
+    * o repouso do feixe aprendido SO com o saco embaixo (e guardado na
+      EEPROM), por votacao logo que o saco para - nunca mais la em cima;
+    * se mesmo assim o repouso estiver ao contrario, o primeiro soco e
+      recuperado pelo "pulso invertido" e a placa se corrige sozinha
+      (esse primeiro chega 0,3 s mais tarde, mas conta);
+    * o CONFIG/CALIBRATE nao trava mais o motor no meio do curso.
+  GRAVAR O V13: ARDUINO_SENSOR_DE_FEIXE_LM393.ino, MESMOS FIOS do V12
+  (sensor no D4, D9 RPWM, D10 LPWM, R_EN/L_EN/VCC no 5V, GND). Os tempos
+  do saco gravados na EEPROM continuam valendo. A placa responde
+  READY,PUNCH_OPTICAL,V13-MH-LM393.
+- O APK funciona com o V12 e com o V13; o jogo descobre sozinho qual
+  esta na placa.
+- ATIVADOR (serial da maquina) LIGADO, como no main. Gere pelo
+  GRAVAR_SERIAL.bat, como de costume.
+- Testes novos no PC: tools/testes/primeiro_soco_teste.tscn (simula a
+  placa V12/V13, a descida e o primeiro soco: --v12, --invertido,
+  --balanco, --eeprom-errada, --reacao=S) e tools/testes/nota_teste.gd
+  (varre a velocidade de 0 a 2x o teto em 4 reguas e confere que a nota
+  nunca desce). O tools/testes/queda_teste.tscn mostra agora o quanto as
+  pernas esticaram.
 
 O QUE A BUILD 137 MUDA (BASE: A 136) - RANKING E AJUSTES NAO SOMEM MAIS
 -------------------------------------------------------------------------

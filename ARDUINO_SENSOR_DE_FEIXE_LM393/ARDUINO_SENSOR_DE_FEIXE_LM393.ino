@@ -1,5 +1,5 @@
 /*
-  PUNCH CHALLENGE - FIRMWARE COMPLETO SENSOR DE FEIXE MH/LM393 V12
+  PUNCH CHALLENGE - FIRMWARE COMPLETO SENSOR DE FEIXE MH/LM393 V13
   Arduino Uno/Nano ATmega328P - serial 115200
 
   Sensor: VCC->5V, GND->GND, D0->D4, A0->A0
@@ -11,8 +11,31 @@
   Fim de curso: NENHUM (V10). Descida e subida so por tempo, uma o
          inverso da outra. O D11 nao e mais usado.
 
+  O QUE MUDOU NA V13 (O PRIMEIRO SOCO DEPOIS DA DESCIDA - MESMOS PINOS):
+    - O FEIXE VOLTA A OUVIR 0,3 s DEPOIS DO MOTOR (era 0,9 s). Quem batia
+      assim que o saco chegava embaixo batia num feixe surdo e o primeiro
+      soco sumia. O jogo (build 138) arma o sensor enquanto o saco ainda
+      desce, entao no instante em que o feixe volta ele ja esta pronto.
+    - O REPOUSO DO FEIXE SO E APRENDIDO COM O SACO PARADO EMBAIXO (ou com
+      o jogo esperando o soco, numa maquina sem motor). Na V12 ele era
+      aprendido em qualquer lugar, inclusive com o saco LA EM CIMA: se em
+      cima a palheta fica na fenda, o saco chegava embaixo com o feixe AO
+      CONTRARIO, o primeiro soco virava "SUSTENTADO" e a placa so se
+      corrigia 1,5 s depois de o jogador parar de bater.
+    - O VOTO DA CHEGADA: com o saco recem-parado embaixo, enquanto o feixe
+      ainda esta surdo, a placa conta o nivel do D0. Se ela ainda nao
+      aprendeu o repouso, e esse o repouso do primeiro soco.
+    - O REPOUSO APRENDIDO FICA NA EEPROM (endereco 5) e vale ao ligar, no
+      CONFIG e no CALIBRATE - que antes mediam o repouso com o saco onde
+      ele estivesse (em cima, subindo, balancando).
+    - A MEDIDA DO CONFIG NAO PARA MAIS O MOTOR NO MEIO DO CURSO: o meio
+      segundo de medida continua cuidando do motor (antes, um CONFIG com o
+      saco subindo deixava o motor ligado meio segundo alem do curso).
+    - Grave por cima da V12 sem medo: a EEPROM (tempos e posicao do saco)
+      continua valendo.
+
   O QUE MUDOU NA V12 (E A V10 QUE FUNCIONOU, MESMOS PINOS E LIGACAO):
-    - Tempo padrao 1,8 s para descer e 1,4 s para subir (build 137 do jogo;
+    - Tempo padrao 1,8 s para descer e 1,6 s para subir (build 139 do jogo;
       o jogo manda o tempo da Central e a placa guarda na EEPROM, entao
       NAO e preciso regravar a placa por causa disso).
     - MOTOR,RECOLHE = SUBIDA INTEIRA FORCADA (tempo de subida), mesmo que a contagem
@@ -227,7 +250,7 @@ uint8_t motorProximo = MOTOR_PARADO; /* o que fazer quando a pausa acabar */
    sobe exatamente o que desceu. Teto absoluto: um numero errado vindo do
    cabo nao vira motor ligado para sempre. */
 unsigned long motorDesceMs = 1800;   /* padrao: 1,8 s para descer */
-unsigned long motorSobeMs = 1400;    /* padrao: 1,4 s para subir (1,8 s puxava alem do topo e travava a descida) */
+unsigned long motorSobeMs = 1600;    /* padrao: 1,6 s para subir (1,8 s puxava alem do topo e travava a descida) */
 const unsigned long MOTOR_CURSO_MAX_MS = 15000;
 /* Tempo morto ao inverter o sentido: protege a ponte H e a reducao. */
 unsigned long motorPausaMs = 350;
@@ -261,10 +284,29 @@ int16_t sacoGuardado = -1;
 unsigned long ultimaGravacao = 0;
 
 /* O feixe nao mede enquanto o motor anda nem logo depois: o saco ainda
-   balanca do tranco do motor. */
-const unsigned long ASSENTAR_MS = 900;
+   balanca do tranco do motor. V13: 0,3 s (era 0,9 s, e o primeiro soco de
+   quem batia assim que o saco chegava caia nesse tempo surdo). O que o
+   balanco ainda fizer depois disso e lento demais para ser soco: a placa
+   recusa como FRACO ou SUSTENTADO e o arme continua valendo. */
+const unsigned long ASSENTAR_MS = 300;
 unsigned long feixeLiberaEm = 0;
 volatile bool feixeMudo = false;
+
+/* V13: O REPOUSO APRENDIDO, guardado na EEPROM (endereco 5, livre desde a
+   V10): 0xA0 = LOW, 0xA1 = HIGH; qualquer outro valor = ainda nao
+   aprendido. -1 aqui = ainda nao aprendido. */
+#define EE_REPOUSO 5
+#define EE_REPOUSO_BASE 0xA0
+int8_t repousoGuardado = -1;
+/* O VOTO DA CHEGADA: do saco parado embaixo ate o feixe voltar a ouvir,
+   conta quantas vezes o D0 esta em HIGH (desprezando os primeiros
+   VOTO_ESPERA_MS, o tranco do motor). */
+const unsigned long VOTO_ESPERA_MS = 100;
+bool votando = false;
+unsigned long votoDesde = 0;
+uint16_t votoAltos = 0;
+uint16_t votoTotal = 0;
+extern uint8_t testeFase;   /* o teste do motor (definido mais abaixo) */
 
 /* Repouso do feixe aprendido (polaridade AUTO): o nivel que fica parado
    esse tempo todo e o livre. Um soco bloqueia por milissegundos. */
@@ -292,6 +334,16 @@ volatile unsigned long ultimaBordaUs = 0;
 volatile bool pulsoAberto = false;
 volatile bool pulsoPendente = false;
 volatile bool capturaArmada = false;
+/* V13: O SOCO COM O REPOUSO AO CONTRARIO. Se o feixe sai do nivel "ativo"
+   sem pulso aberto e volta a ele logo depois, aquilo pode ter sido o soco
+   inteiro medido ao contrario. Guarda-se a duracao; se o "pulso" que abre
+   em seguida nao fecha nunca (SUSTENTADO), era isso: o repouso estava
+   invertido, e o soco vale com a duracao guardada. */
+volatile bool inversoAberto = false;
+volatile bool inversoValido = false;
+volatile unsigned long inversoInicioUs = 0;
+volatile unsigned long inversoUs = 0;
+volatile unsigned long duracaoInversoUs = 0;  /* o inverso antes do pulso pendente */
 
 unsigned long ultimoHitMs = 0;
 unsigned long ultimaTelemetriaMs = 0;
@@ -306,6 +358,11 @@ void observar(uint8_t nivel, unsigned long agora) {
   ultimaBordaUs = agora;
   ultimoNivel = nivel;
   if (nivel == nivelAtivo) {
+    if (inversoAberto) {
+      inversoUs = agora - inversoInicioUs;
+      inversoAberto = false;
+      inversoValido = true;
+    }
     inicioUs = agora;
     pulsoAberto = true;
     digitalWrite(LED_STATUS, HIGH);
@@ -315,15 +372,41 @@ void observar(uint8_t nivel, unsigned long agora) {
     digitalWrite(LED_STATUS, LOW);
     if (!pulsoPendente) {
       duracaoUs = d;
+      duracaoInversoUs = inversoValido ? inversoUs : 0;
       pulsoPendente = true;
     }
+    inversoValido = false;
+  } else {
+    /* saiu do "ativo" sem pulso aberto: talvez o soco ao contrario */
+    inversoInicioUs = agora;
+    inversoAberto = true;
+    inversoValido = false;
   }
+}
+
+/* Esquece o soco ao contrario em andamento (arme, feixe voltando, troca
+   de polaridade). Chamar com as interrupcoes desligadas. */
+void inversoLimpar() {
+  inversoAberto = false;
+  inversoValido = false;
+  duracaoInversoUs = 0;
+}
+
+/* V13: o "ativo" era o repouso - troca na hora. */
+void repousoInverter() {
+  noInterrupts();
+  uint8_t repouso = nivelAtivo;
+  nivelAtivo = (repouso == HIGH) ? LOW : HIGH;
+  inversoLimpar();
+  interrupts();
+  Serial.print(F("OK,REPOUSO,")); Serial.println((int)repouso);
 }
 
 void armarCaptura() {
   noInterrupts();
   pulsoAberto = false;
   pulsoPendente = false;
+  inversoLimpar();
   duracaoUs = 0;
   ultimoNivel = digitalRead(PIN_D0);
   ultimaBordaUs = micros();
@@ -339,32 +422,75 @@ ISR(PCINT2_vect) { observar((PIND & _BV(PD4)) ? HIGH : LOW, micros()); }
 
 #endif
 
+/* V13: guarda o repouso aprendido (so escreve quando muda). */
+void repousoGuardar(uint8_t n) {
+  if (repousoGuardado == (int8_t)n) return;
+  repousoGuardado = (int8_t)n;
+  eeprom_update_byte((uint8_t *)EE_REPOUSO, EE_REPOUSO_BASE | n);
+}
+
+/* V13: o saco acabou de parar EMBAIXO - comeca o voto da chegada. */
+void votoComecar() {
+  votando = true;
+  votoAltos = 0;
+  votoTotal = 0;
+  votoDesde = millis() + VOTO_ESPERA_MS;
+}
+
 /* Solta o feixe depois do motor: comeca do nivel de agora, sem pulso
    meio-aberto herdado do movimento. */
 void feixeAtualizarMudo() {
   bool mudo = motorEstado != MOTOR_PARADO || (long)(millis() - feixeLiberaEm) < 0;
+  /* O VOTO DA CHEGADA (V13): enquanto o feixe esta surdo com o saco parado
+     embaixo, o D0 mostra o repouso de verdade - o jogador ainda nao bate. */
+  if (mudo && votando && motorEstado == MOTOR_PARADO && (long)(millis() - votoDesde) >= 0
+      && votoTotal < 60000) {
+    if (digitalRead(PIN_D0) == HIGH) votoAltos++;
+    votoTotal++;
+  }
   if (mudo == feixeMudo) return;
+  int8_t aprendeu = -1;
   if (!mudo) {
+    /* Sem repouso aprendido ainda (placa nova, EEPROM limpa): o voto
+       decide o repouso do primeiro soco. Com repouso aprendido, vale ele -
+       aprendido com 1,5 s de calma, e mais confiavel que 0,2 s de saco
+       recem-parado. */
+    if (votando && polaridade == 'A' && repousoGuardado < 0 && votoTotal >= 20) {
+      uint8_t repouso = (votoAltos * 2 >= votoTotal) ? HIGH : LOW;
+      if ((repouso == HIGH ? LOW : HIGH) != nivelAtivo) aprendeu = repouso;
+      nivelAtivo = (repouso == HIGH) ? LOW : HIGH;
+    }
+    votando = false;
     noInterrupts();
     ultimoNivel = digitalRead(PIN_D0);
     pulsoAberto = false;
     pulsoPendente = false;
+    inversoLimpar();
     ultimaBordaUs = micros();
     interrupts();
     digitalWrite(LED_STATUS, LOW);
   }
   feixeMudo = mudo;
+  if (aprendeu >= 0) { Serial.print(F("OK,REPOUSO,")); Serial.println((int)aprendeu); }
 }
 
 /* POLARIDADE AUTO SEMPRE ATUAL. O nivel que fica parado REPOUSO_MS e o
-   do feixe livre; o ativo e o outro. So muda fora de um pulso. */
+   do feixe livre; o ativo e o outro. So muda fora de um pulso.
+   V13: SO COM O SACO PARADO EMBAIXO e o feixe ouvindo - ou com o jogo
+   esperando o soco (maquina sem motor). Em cima, ou andando, o que o feixe
+   ve nao e o repouso do soco: era assim que o saco chegava embaixo com o
+   feixe ao contrario e o primeiro soco sumia. O aprendido vai para a
+   EEPROM. */
 void feixeAcompanharRepouso() {
   static uint8_t visto = HIGH;
   static unsigned long desde = 0;
   if (polaridade != 'A' || !pronto) return;
   uint8_t n = digitalRead(PIN_D0);
-  if (n != visto) { visto = n; desde = millis(); return; }
+  bool vale = !feixeMudo && motorEstado == MOTOR_PARADO && !testeFase && !ajusteAte
+              && (sacoPos >= SACO_BAIXO || capturaArmada);
+  if (!vale || n != visto) { visto = n; desde = millis(); return; }
   if (millis() - desde < REPOUSO_MS || pulsoAberto) return;
+  repousoGuardar(n);
   uint8_t ativo = (n == HIGH) ? LOW : HIGH;
   if (ativo == nivelAtivo) return;
   noInterrupts();
@@ -372,6 +498,7 @@ void feixeAcompanharRepouso() {
   ultimoNivel = n;
   pulsoAberto = false;
   pulsoPendente = false;
+  inversoLimpar();
   interrupts();
   Serial.print(F("OK,REPOUSO,")); Serial.println((int)n);
 }
@@ -388,7 +515,7 @@ void botoes() {
 }
 
 void calibrar() {
-  pronto = false; capturaArmada = false; pulsoAberto = false; pulsoPendente = false;
+  pronto = false; capturaArmada = false; pulsoAberto = false; pulsoPendente = false; inversoLimpar();
   uint16_t altos = 0; unsigned long soma = 0;
   int minimo = 1023, maximo = 0;
   for (uint16_t i = 0; i < 250; i++) {
@@ -397,9 +524,15 @@ void calibrar() {
     if (a < minimo) minimo = a;
     if (a > maximo) maximo = a;
     if (i % 25 == 0) { Serial.print(F("CALIBRATING,")); Serial.println(i * 100 / 250); }
-    botoes(); delay(2);
+    /* V13: o motor continua sendo cuidado durante a medida. Na V12 um
+       CONFIG com o saco andando deixava o motor ligado meio segundo alem
+       do curso. */
+    botoes(); if (testeFase) testeAtualizar(); else motorAtualizar(); delay(2);
   }
   uint8_t repouso = altos >= 125 ? HIGH : LOW;
+  /* V13: o repouso APRENDIDO (com o saco parado embaixo) vale mais que esta
+     medida, feita com o saco onde estiver - em cima, subindo, balancando. */
+  if (polaridade == 'A' && repousoGuardado >= 0) repouso = (uint8_t)repousoGuardado;
   nivelAtivo = polaridade == 'H' ? HIGH : (polaridade == 'L' ? LOW : !repouso);
   ultimoNivel = digitalRead(PIN_D0);
   ultimaBordaUs = micros();
@@ -417,13 +550,36 @@ void medir() {
   observar(digitalRead(PIN_D0), micros());
 #endif
   noInterrupts();
-  bool tem = pulsoPendente; unsigned long d = duracaoUs;
+  bool tem = pulsoPendente; unsigned long d = duracaoUs; unsigned long dInv = duracaoInversoUs;
   if (tem) pulsoPendente = false;
   bool aberto = pulsoAberto; unsigned long inicio = inicioUs;
   interrupts();
+  /* V13: O SOCO COM O REPOUSO AO CONTRARIO. A palheta passa DEPRESSA pelo
+     feixe (o soco) e o intervalo ate a volta da tabua e LONGO. Com o
+     repouso invertido a placa ve o contrario: um "inverso" curto (o soco
+     de verdade) seguido de um "pulso" longo (a tabua la em cima) - que ou
+     fecha na volta dela, ou nunca fecha (SUSTENTADO). Nos dois casos o mais
+     curto e o soco: a placa inverte na hora e mede por ele. Antes esse
+     soco virava SUSTENTADO (ou um FRACO com a duracao errada) e sumia. */
   if (aberto && micros() - inicio > PULSO_MAX_US) {
-    noInterrupts(); pulsoAberto = false; interrupts();
-    Serial.println(F("REJECT,SUSTENTADO,0.00,300,0.0,0.00"));
+    noInterrupts();
+    pulsoAberto = false;
+    bool inv = inversoValido;
+    unsigned long di = inversoUs;
+    inversoLimpar();
+    interrupts();
+    if (inv && !tem && polaridade == 'A' && di >= 80 && di <= PULSO_MAX_US) {
+      repousoInverter();
+      tem = true; d = di;
+    } else {
+      Serial.println(F("REJECT,SUSTENTADO,0.00,300,0.0,0.00"));
+    }
+  } else if (tem && polaridade == 'A' && dInv >= 80 && dInv * 3UL <= d
+             && larguraM * 1000000.0f / dInv >= velocidadeMin) {
+    /* (so quando o curto tem velocidade de soco e o longo e bem mais
+       longo: um balanco lento da tabua no feixe nao troca nada) */
+    repousoInverter();
+    d = dInv;
   }
   if (!tem) return;
   float ms = d / 1000.0f;
@@ -617,6 +773,7 @@ void motorAtualizar() {
     sacoPos = sacoAlvo;          /* o curso foi cumprido inteiro */
     guardarPos(sacoPos);
     motorLiberaEm = millis() + motorPausaMs;
+    if (sacoPos >= SACO_BAIXO) votoComecar();   /* V13: o voto da chegada */
     motorRelatar();
   }
 }
@@ -736,7 +893,7 @@ void motorComando(char *cmd) {
 }
 
 void comando(char *cmd) {
-  if (!strcasecmp(cmd,"PING")) { Serial.println(F("READY,PUNCH_OPTICAL,V12-MH-LM393")); Serial.println(F("PONG")); }
+  if (!strcasecmp(cmd,"PING")) { Serial.println(F("READY,PUNCH_OPTICAL,V13-MH-LM393")); Serial.println(F("PONG")); }
   else if (!strcasecmp(cmd,"ARM")) armarCaptura();
   else if (!strcasecmp(cmd,"RESET")) { noInterrupts(); capturaArmada=false; pulsoAberto=false; pulsoPendente=false; interrupts(); ajusteAte=0; motorParar(false); saidasDesligar(); Serial.println(F("OK,RESET")); }
   else if (!strcasecmp(cmd,"CALIBRATE")) { calibrar(); Serial.println(F("OK,CALIBRATE")); }
@@ -815,11 +972,16 @@ void setup() {
   }
   /* Fora do topo ao ligar: recolhe sozinho daqui a pouco. */
   recolherPendente = sacoPos > SACO_TOPO;
+  /* V13: o repouso do feixe aprendido com o saco embaixo. */
+  {
+    uint8_t r = eeprom_read_byte((uint8_t *)EE_REPOUSO);
+    if ((r & 0xFE) == EE_REPOUSO_BASE) repousoGuardado = (int8_t)(r & 1);
+  }
 #if TEM_FITAS
   fitaEsq.begin(); fitaDir.begin(); fitaEsq.setBrightness(140); fitaDir.setBrightness(140);
   fitaEsq.show(); fitaDir.show();
 #endif
-  Serial.println(F("READY,PUNCH_OPTICAL,V12-MH-LM393")); calibrar();
+  Serial.println(F("READY,PUNCH_OPTICAL,V13-MH-LM393")); calibrar();
 #if defined(__AVR_ATmega328P__)
   PCICR |= _BV(PCIE2); PCMSK2 |= _BV(PCINT20);
 #endif

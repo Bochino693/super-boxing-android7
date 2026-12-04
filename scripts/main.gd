@@ -801,9 +801,50 @@ const JANELA_TARDIA_OBTURADOR_SEGUNDOS = 0.5
 var _saco_descendo_desde = -1.0
 var _saco_em_baixo_desde = -1.0
 var _aviso_saco_dado = false
-## Depois de parar embaixo, o saco ainda balança; o firmware também
-## ignora o feixe por 0,9 s depois do motor. Esperar um pouco mais.
-const SACO_ASSENTAR_SEGUNDOS = 1.0
+## ======================================================================
+## O PRIMEIRO SOCO DEPOIS DA DESCIDA (build 138).
+##
+## Até a build 137 o primeiro soco depois de o saco descer quase nunca
+## contava. Eram três atrasos em fila, e o jogador batia no meio deles:
+##   1. a placa deixa o feixe SURDO por 0,9 s depois que o motor para
+##      (firmware V12: ASSENTAR_MS = 900);
+##   2. o jogo só mandava o ARM 1,0 s DEPOIS de a placa dizer "parei
+##      embaixo" — e sem ARM a placa não mede nada;
+##   3. e o golpe que chegasse antes do "VAI!" era jogado fora aqui.
+## E havia um quarto, pior, que explica o "SEMPRE": a placa reaprendia o
+## nível do feixe livre (polaridade AUTO) COM O SACO LÁ EM CIMA. Se em cima
+## o feixe fica de outro jeito, o saco chegava embaixo com o feixe ao
+## contrário: o primeiro soco virava "SUSTENTADO", a placa corrigia 1,5 s
+## depois, e o segundo soco funcionava.
+##
+## Agora:
+##   - firmware V13: o ARM sai enquanto o saco ainda DESCE (o feixe está
+##     surdo até ele parar, nada gasta o arme no caminho); o feixe volta a
+##     ouvir 0,3 s depois do motor; e o repouso só é aprendido com o saco
+##     parado embaixo, guardado na EEPROM.
+##   - firmware V12 (sem regravar): com o saco parado embaixo, ainda no
+##     tempo em que o feixe está surdo, o jogo manda medir o repouso de
+##     novo (CALIBRATE) e arma em seguida. O feixe já volta certo.
+##   - nos dois: o "VAI!" toca quando a placa CONFIRMA o arme (OK,ARM), e
+##     um golpe que a placa mede com o saco já parado embaixo vale, mesmo
+##     que chegue antes do "VAI!".
+## ======================================================================
+## O firmware que lê rápido e guarda o repouso do feixe (V13).
+const FIRMWARE_FEIXE_RAPIDO = 13
+## Quanto o firmware deixa o feixe surdo depois de o motor parar.
+const FEIXE_SURDO_V13 = 0.3
+const FEIXE_SURDO_V12 = 0.9
+## V12: o repouso é medido de novo este tempo depois de o saco parar.
+const REMEDIR_REPOUSO_APOS = 0.3
+## Se a confirmação do arme não vier, o "VAI!" sai assim mesmo (e arma de
+## novo) este tempo depois de o feixe voltar a ouvir.
+const FOLGA_DO_ARME = 1.0
+## O ARM desta espera já foi para a placa? E ela respondeu OK,ARM?
+var _arme_enviado = false
+var _arme_confirmado = false
+## V12: o repouso já foi medido de novo nesta descida? Está sendo agora?
+var _repouso_remedido = false
+var _remedindo_repouso = false
 ## O CICLO DO SACO NA PARTIDA (build 110). Um estado só, sempre conhecido,
 ## e cada passagem tem uma condição que precisa ser VERDADE — não um
 ## palpite nem um "já deu o tempo":
@@ -1863,6 +1904,10 @@ func _entrar_no_ringue() -> void:
 	sons.music(-19.0)
 	moldura.set_estado(LedFrame.ARMADA)
 	_descida_cega_ate = -1.0
+	# Cada descida começa sem arme e sem repouso medido.
+	_placa_desarmou()
+	_repouso_remedido = false
+	_remedindo_repouso = false
 	if _motor_em_uso():
 		_lutar_quando_descer = true
 		_pedir_descida_do_saco()
@@ -1879,13 +1924,22 @@ func _entrar_no_ringue() -> void:
 		_comecar_a_luta()
 
 ## O SACO CHEGOU EMBAIXO (ou não há motor): agora vale soco.
-func _comecar_a_luta() -> void:
+##
+## `pelo_soco`: a placa mediu um golpe com o saco já parado embaixo, antes
+## do "VAI!". A luta começa com ele — sem armar de novo (a placa acabou de
+## gastar o arme com esse golpe) e sem o "VAI!" por cima do impacto.
+func _comecar_a_luta(pelo_soco := false) -> void:
 	_lutar_quando_descer = false
-	_armar_sensor_optico()
+	_remedindo_repouso = false
+	# O ARME DA DESCIDA VALE. Armar de novo aqui zeraria, na placa, um
+	# soco que estivesse passando pelo feixe neste exato instante.
+	if not pelo_soco and not (_arme_enviado and _arme_confirmado):
+		_armar_sensor_optico()
 	espera_left = GameDef.ESPERA_DO_SOCO
 	_soco_na_tela_em = _tempo_do_ataque()
 	# O sino já tocou na entrada do ringue (`_entrar_no_ringue`).
-	sons.play("go")
+	if not pelo_soco:
+		sons.play("go")
 
 ## NO RINGUE, ESPERANDO O SACO DESCER. Devolve true enquanto o soco ainda
 ## não vale (o relógio da rodada fica parado e o lutador não ataca).
@@ -2011,15 +2065,104 @@ func _esperando_o_saco() -> bool:
 		return false
 	if not saco.baixo_confirmado():
 		_saco_em_baixo_desde = -1.0
+		_armar_na_descida()
 		if saco.desistiu() or animation_time - _saco_descendo_desde > _teto_da_descida():
 			_abortar_rodada_pelo_saco("O SACO NÃO CONFIRMOU QUE DESCEU")
 		return true
 	if _saco_em_baixo_desde < 0.0:
 		_saco_em_baixo_desde = animation_time
-	if animation_time - _saco_em_baixo_desde < SACO_ASSENTAR_SEGUNDOS:
+	var parado_ha = animation_time - _saco_em_baixo_desde
+	_preparar_o_feixe_embaixo(parado_ha)
+	var surdo = _feixe_surdo_apos_parar()
+	if parado_ha < surdo:
 		return true
-	_mudar_ciclo(CicloSaco.EM_BAIXO, "placa confirmou embaixo e o saco assentou")
+	# O "VAI!" É A PLACA PRONTA: espera o OK,ARM (com folga, para um OK
+	# perdido no cabo não prender a partida — `_comecar_a_luta` arma de
+	# novo nesse caso).
+	if (_remedindo_repouso or not _arme_confirmado) and parado_ha < surdo + FOLGA_DO_ARME:
+		return true
+	_mudar_ciclo(CicloSaco.EM_BAIXO, "placa confirmou embaixo e o feixe voltou a ouvir")
 	return false
+
+## Quanto tempo o feixe fica surdo depois de o motor parar, pelo firmware.
+func _feixe_surdo_apos_parar() -> float:
+	if _numero_do_firmware() >= FIRMWARE_FEIXE_RAPIDO:
+		return FEIXE_SURDO_V13
+	return FEIXE_SURDO_V12
+
+## O ARME SAI ENQUANTO O SACO DESCE (firmware V13).
+##
+## Só com a placa dizendo que o motor está DESCENDO: daí até o saco
+## assentar embaixo, o feixe está surdo — é a placa que garante —, e
+## nada pode gastar o arme antes do soco. Mandar o ARM antes disso (com o
+## saco ainda parado em cima) deixaria o feixe ouvindo lá em cima, e um
+## balanço qualquer gastaria o arme do primeiro soco.
+func _armar_na_descida() -> void:
+	if _arme_enviado or _numero_do_firmware() < FIRMWARE_FEIXE_RAPIDO:
+		return
+	if _pode_armar_agora():
+		_armar_sensor_optico()
+
+## O SACO PAROU EMBAIXO: o sensor fica pronto antes de o feixe voltar.
+func _preparar_o_feixe_embaixo(parado_ha: float) -> void:
+	if _numero_do_firmware() >= FIRMWARE_FEIXE_RAPIDO:
+		# Desceu sem passar por "DESCENDO" (já estava embaixo): arma agora.
+		if not _arme_enviado:
+			_armar_sensor_optico()
+		return
+	# FIRMWARE V12: o repouso do feixe é medido de novo COM O SACO PARADO
+	# EMBAIXO. A medida leva meio segundo e cabe inteira no tempo em que o
+	# V12 ainda deixa o feixe surdo (0,9 s): não atrasa nada. Quando ela
+	# termina (CALIBRATED), o arme sai — ver o "CALIBRATED" na serial.
+	if _repouso_remedido or parado_ha < REMEDIR_REPOUSO_APOS:
+		return
+	_repouso_remedido = true
+	if link != null and link.is_open() and firmware_optico_identificado:
+		_remedindo_repouso = true
+		_placa_desarmou()
+		link.send_line("CALIBRATE")
+		Diario.marca("SENSOR: repouso do feixe medido de novo com o saco embaixo (V12)")
+	else:
+		_armar_sensor_optico()
+
+## O ARME SÓ SAI QUANDO NADA MAIS PODE GASTÁ-LO ANTES DO SOCO: fora da
+## espera do saco, ou com a placa já descendo (feixe surdo até o saco
+## assentar) ou parada embaixo.
+func _pode_armar_agora() -> bool:
+	if not _lutar_quando_descer:
+		return true
+	if not _motor_em_uso() or ciclo_saco != CicloSaco.DESCENDO:
+		return false
+	if saco.relatos_desde_o_pedido <= 0:
+		return false
+	return saco.estado == ArduinoProtocol.MOTOR_DESCENDO or saco.baixo_confirmado()
+
+## O GOLPE CHEGOU ANTES DO "VAI!" E VALE? Só com o saco que a placa já
+## confirmou parado embaixo. A placa só mede depois de o feixe voltar a
+## ouvir — então, se ela mandou um HIT, o saco já tinha assentado.
+func _soco_vale_antes_do_vai() -> bool:
+	if not _lutar_quando_descer or _descida_cega_ate >= 0.0:
+		return false
+	if not _motor_em_uso() or ciclo_saco != CicloSaco.DESCENDO:
+		return false
+	return saco.baixo_confirmado()
+
+## O SACO ASSENTANDO: o primeiro soco da rodada, no começo do saco embaixo.
+const SACO_ASSENTANDO_SEGUNDOS = 1.2
+const ASSENTAR_FRACAO_DA_REFERENCIA = 0.25
+func _velocidade_do_assentar() -> float:
+	var ref = _referencia_efetiva()
+	return hit_min_speed + max(ref - hit_min_speed, 0.0) * ASSENTAR_FRACAO_DA_REFERENCIA
+
+func _saco_assentando() -> bool:
+	if not _motor_em_uso() or _saco_em_baixo_desde < 0.0 or not socos.empty():
+		return false
+	return animation_time - _saco_em_baixo_desde < SACO_ASSENTANDO_SEGUNDOS
+
+## A placa não está mais armada (golpe medido, calibração, reset).
+func _placa_desarmou() -> void:
+	_arme_enviado = false
+	_arme_confirmado = false
 
 ## A PLACA CAIU NO MEIO DA RODADA E ESTÁ VOLTANDO (ver `_on_serial_closed`).
 var _sensor_caiu_em = -1.0
@@ -5014,6 +5157,11 @@ func _on_serial_line(line: String) -> void:
 			# READY seguido de calibração = a placa religou sozinha (queda
 			# de energia, reset). Ela voltou com a configuração de fábrica:
 			# a nossa é reenviada assim que a calibração terminar.
+			# A MEDIDA DO REPOUSO COM O SACO EMBAIXO (firmware V12, ver
+			# `_preparar_o_feixe_embaixo`) é do jogo, dura meio segundo e não
+			# é religamento: a tela não pisca "MANTENHA O ALVO PARADO".
+			if _remedindo_repouso:
+				return
 			if animation_time - _ready_repetido_em < 1.5 and animation_time - _config_enviada_em > 3.0:
 				_reenviar_config = true
 				# Religou sozinha: perdeu o pedido do saco junto.
@@ -5032,14 +5180,22 @@ func _on_serial_line(line: String) -> void:
 			placa_calibrando = false
 			progresso_calibracao = 100
 			mensagem_sensor_publica = ""
+			# A calibração desarma a placa (o firmware zera o arme nela).
+			_placa_desarmou()
+			var silenciosa = _remedindo_repouso
+			_remedindo_repouso = false
 			if _reenviar_config:
 				_reenviar_config = false
 				_enviar_config()
 			_sensor_apareceu()
 			serial_status = "CONECTADO %s" % porta_atual
-			if state == GameDef.State.ARMED and not central_aberta:
+			# REARMA SÓ SE O SACO DEIXA: com o saco ainda em cima (esperando
+			# descer), um arme agora deixaria o feixe ouvindo lá no alto, e um
+			# balanço qualquer gastaria o arme do primeiro soco.
+			if state == GameDef.State.ARMED and not central_aberta and _pode_armar_agora():
 				_armar_sensor_optico()
-			_show_notice("SENSOR CALIBRADO")
+			if not silenciosa:
+				_show_notice("SENSOR CALIBRADO")
 		"BUTTON":
 			var nome_botao = str(msg["button"])
 			# CONFIG e o F9 fisico: funciona tanto com a Central aberta quanto
@@ -5066,6 +5222,8 @@ func _on_serial_line(line: String) -> void:
 				_pressionou_start()
 		"HIT":
 			if firmware_optico_identificado:
+				# Um HIT medido gasta o arme na placa (ela volta a esperar ARM).
+				_placa_desarmou()
 				_receber_hit(msg)
 		"TELEMETRY":
 			if not firmware_optico_identificado:
@@ -5097,8 +5255,16 @@ func _on_serial_line(line: String) -> void:
 			# OK,MPU prova que o componente respondeu, mas START so e
 			# liberado por CALIBRATED/TELEMETRY. Firmwares antigos podiam
 			# enviar OK mesmo quando a calibracao acabava de falhar.
-			if str(msg.get("detail", "")) == "OPTICAL" and not sensor_presente:
+			var detalhe = str(msg.get("detail", ""))
+			if detalhe == "OPTICAL" and not sensor_presente:
 				serial_status = "SENSOR ENCONTRADO — PREPARANDO"
+			elif detalhe == "ARM":
+				# A PLACA CONFIRMOU O ARME: é isto que libera o "VAI!" depois
+				# da descida (ver `_esperando_o_saco`).
+				if _arme_enviado:
+					_arme_confirmado = true
+			elif detalhe == "RESET":
+				_placa_desarmou()
 		"ERROR":
 			if str(msg["code"]) in ["NO_MPU", "MPU_LEITURA"]:
 				# SEM SENSOR A MÁQUINA CONTINUA DE PÉ: botões e crédito
@@ -5326,10 +5492,31 @@ func _receber_hit(msg: Dictionary) -> void:
 			else "a máquina não está esperando soco (estado %d)" % state
 		)
 		return
-	# 1b) O SACO AINDA ESTÁ DESCENDO: o soco ainda não vale.
-	if _lutar_quando_descer:
+	# 1b) O SACO AINDA ESTÁ DESCENDO: o soco ainda não vale — A NÃO SER
+	#     que a placa já tenha dito que o saco parou embaixo. Aí o golpe é
+	#     o primeiro soco de verdade, dado assim que o saco chegou (o
+	#     natural), e a luta começa com ele (build 138).
+	if _lutar_quando_descer and not _soco_vale_antes_do_vai():
 		ultima_recusa = "o jogo ignorou: o saco ainda está descendo"
+		Diario.marca("SENSOR: " + ultima_recusa)
 		return
+	# 1c) O SACO ACABOU DE CHEGAR EMBAIXO. O feixe volta a ouvir 0,3 s depois
+	#     do motor (firmware V13), e o saco ainda pode encostar na tábua ao
+	#     assentar. Essa passada é LENTA; o soco de verdade não é. No
+	#     primeiro segundo do saco embaixo, o que vier mais devagar que um
+	#     quarto do caminho entre o piso e o soco de referência é o saco
+	#     assentando: não vira nota, e a placa é armada de novo (um HIT
+	#     gasta o arme dela).
+	if _saco_assentando() and speed < _velocidade_do_assentar():
+		ultima_recusa = "o jogo ignorou: o saco assentando (%.2f m/s, %.1f s depois de parar)" % [
+			speed, animation_time - _saco_em_baixo_desde]
+		Diario.marca("SENSOR: " + ultima_recusa)
+		if not bool(msg.get("fora_da_regua", false)):
+			_armar_sensor_optico()
+		return
+	if _lutar_quando_descer:
+		_comecar_a_luta(true)
+		_mudar_ciclo(CicloSaco.EM_BAIXO, "o primeiro soco chegou assim que o saco parou")
 	# 2) UM GOLPE POR RODADA.
 	if golpe_registrado:
 		ultima_recusa = "o jogo ignorou: esta tentativa já teve o golpe dela"
@@ -5376,12 +5563,6 @@ func _receber_hit(msg: Dictionary) -> void:
 		auto_escala.registrar(speed)
 	_processar_golpe(speed, false, pico, duracao)
 
-## O SORTEIO DA NOTA tem gerador próprio, semeado no arranque: não
-## depende de quantas vezes o resto do jogo chamou `randf()`.
-var _sorte_da_nota = RandomNumberGenerator.new()
-## As últimas notas dadas, para `ScoreCurve.variar` nunca repetir uma.
-var _notas_recentes: Array = []
-
 ## Sensor e teclado passam obrigatoriamente por esta única porta. Assim a
 ## régua mostrada na Central é a mesma que decide o resultado real.
 func _processar_golpe(
@@ -5393,17 +5574,14 @@ func _processar_golpe(
 	)
 	var pontos = tabela
 	# O teclado de manutenção conserva o 9999 para testar toda a cerimônia.
-	# No sensor real a nota passa pelo sorteio de `ScoreCurve.variar`
-	# (volátil, sem número fixo, parede nos 8000) e só quem encostou no
-	# teto da tabela concorre ao 9999.
+	# No sensor real a nota é a VERDADEIRA (build 138): função só da
+	# velocidade medida, sem sorteio — a mesma força dá a mesma nota e a
+	# mais forte dá mais, sempre (ver `ScoreCurve.nota_verdadeira`).
 	if not simulado:
-		pontos = ScoreCurve.variar(tabela, _sorte_da_nota, _notas_recentes)
-		pontos = ScoreCurve.aplicar_perfeito_raro(
-			tabela, pontos, _sorte_da_nota.randi_range(0, ScoreCurve.CHANCE_PERFEITA - 1)
+		pontos = ScoreCurve.nota_verdadeira(
+			speed, hit_min_speed, hit_max_speed, score_contraste, score_dead_zone,
+			score_ref_speed
 		)
-		_notas_recentes.push_front(pontos)
-		if _notas_recentes.size() > ScoreCurve.MEMORIA_DE_NOTAS:
-			_notas_recentes.resize(ScoreCurve.MEMORIA_DE_NOTAS)
 	# TODO SOCO CONTA (build 131): o que fica abaixo do piso da régua marca
 	# pouco, mas marca. Até a 130 ele "não chegava a pontuar" e a tentativa
 	# voltava — a pessoa batia e a máquina não dizia número nenhum.
@@ -5445,6 +5623,8 @@ var _reenviar_config = false
 func _enviar_config() -> void:
 	_config_enviada_em = animation_time
 	if link != null and link.is_open():
+		# O CONFIG recalibra a placa, e a calibração desarma o sensor.
+		_placa_desarmou()
 		link.send_line(ArduinoProtocol.build_config(
 			sensor_eixo, sensor_raio, hit_min_speed, sensor_pulso_ms, hit_max_speed
 		))
@@ -5492,17 +5672,24 @@ func _diagnostico_do_motor() -> Array:
 	if link == null or not link.available() or not link.is_open():
 		return ["SEM ARDUINO CONECTADO", "nenhum comando chega ao motor", "Confira o cabo USB do Nano e se o Android liberou o Arduino.", true]
 	if not firmware_optico_identificado:
-		return ["O ARDUINO NÃO SE IDENTIFICOU", "aguardando o READY da placa", "Grave no Nano o ARDUINO_SENSOR_DE_FEIXE_LM393.ino (V12).", true]
+		return ["O ARDUINO NÃO SE IDENTIFICOU", "aguardando o READY da placa", "Grave no Nano o ARDUINO_SENSOR_DE_FEIXE_LM393.ino (V13).", true]
 	var n = _numero_do_firmware()
 	if n >= 0 and n < FIRMWARE_DO_MOTOR and not _firmware_por_saco:
 		return [
-			"FIRMWARE ANTIGO NO ARDUINO (V%d)" % n, "grave o V12",
-			"Grave no Nano o ARDUINO_SENSOR_DE_FEIXE_LM393.ino V12 (sem sensor: descida e subida por tempo).", true
+			"FIRMWARE ANTIGO NO ARDUINO (V%d)" % n, "grave o V13",
+			"Grave no Nano o ARDUINO_SENSOR_DE_FEIXE_LM393.ino V13 (sem sensor: descida e subida por tempo).", true
 		]
 	if not saco.placa_tem_motor and animation_time - _motor_identificado_em > 5.0:
-		return ["A PLACA NÃO RESPONDE AO MOTOR", "nenhuma linha MOTOR veio", "Grave o firmware V12 no Nano.", true]
+		return ["A PLACA NÃO RESPONDE AO MOTOR", "nenhuma linha MOTOR veio", "Grave o firmware V13 no Nano.", true]
 	if saco.desistiu():
 		return ["A PLACA NÃO CONFIRMOU O CURSO", "o jogo parou de pedir", "Confira o cabo USB e toque em TENTAR DE NOVO.", true]
+	# Funciona, mas o V12 deixa o feixe surdo 0,9 s depois do motor. Só a
+	# Central diz isso (o [1] vazio não vira recado na tela do jogador).
+	if n >= 0 and n < FIRMWARE_FEIXE_RAPIDO:
+		return [
+			"MOTOR OK — FIRMWARE V%d" % n, "",
+			"Grave o V13 no Nano: o primeiro soco passa a ser lido 0,3 s depois de o saco parar (no V%d: 0,9 s)." % n, false
+		]
 	return [
 		"MOTOR OK — A PLACA ESTÁ MANDANDO", "",
 		"Placa diz SUBINDO e o saco parado? R_EN/L_EN no 5V, GND comum, fonte em B+/B-, D9→RPWM, D10→LPWM.", false
@@ -5537,7 +5724,7 @@ func _mando_do_motor(onde: int) -> void:
 		_show_notice("SEM PLACA — O MOTOR NÃO RESPONDE")
 		return
 	if not _firmware_do_motor_ok():
-		_show_notice("GRAVE O FIRMWARE V12 NO ARDUINO — O MOTOR SÓ ANDA COM ELE")
+		_show_notice("GRAVE O FIRMWARE V13 NO ARDUINO — O MOTOR SÓ ANDA COM ELE")
 		return
 	# EXIGIR, não QUERER: o botão sempre manda o comando, mesmo que o
 	# jogo ache que o saco já está lá. Era aqui que o SUBIR "não fazia
@@ -5550,6 +5737,8 @@ func _mando_do_motor(onde: int) -> void:
 func _armar_sensor_optico() -> void:
 	if link != null and link.is_open() and firmware_optico_identificado:
 		link.send_line("ARM")
+		_arme_enviado = true
+		_arme_confirmado = false
 
 func _teste_de_golpe() -> void:
 	## Na Central Técnica (tecla T ou botão TESTAR): se a placa está
@@ -6053,7 +6242,7 @@ func _click_central(p: Vector2) -> void:
 		if link == null or not link.is_open():
 			_show_notice("SEM ARDUINO")
 		elif not _firmware_do_motor_ok():
-			_show_notice("GRAVE O FIRMWARE V12 NO ARDUINO")
+			_show_notice("GRAVE O FIRMWARE V13 NO ARDUINO")
 		elif saco.andando():
 			_show_notice("ESPERE O MOTOR PARAR PARA MARCAR EM CIMA")
 		else:
@@ -6066,7 +6255,7 @@ func _click_central(p: Vector2) -> void:
 		if link == null or not link.is_open():
 			_show_notice("SEM ARDUINO")
 		elif not _firmware_do_motor_ok():
-			_show_notice("GRAVE O FIRMWARE V12 NO ARDUINO")
+			_show_notice("GRAVE O FIRMWARE V13 NO ARDUINO")
 		elif saco.andando():
 			_show_notice("ESPERE O MOTOR PARAR")
 		else:

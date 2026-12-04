@@ -12,9 +12,9 @@ extends Reference
 ## NUMERO em um e escreva em NOTA o que mudou. Um carimbo que não sobe
 ## mente, e um carimbo que mente é pior do que carimbo nenhum.
 
-const NUMERO = 137
+const NUMERO = 139
 const DATA = "04/12/2026"
-const NOTA = "RANKING E AJUSTES À PROVA DE QUEDA DE ENERGIA (cópia anterior + cópia de segurança a cada 2 min; o arquivo estragado não zera mais tudo), SUBIDA DO SACO 1,4 s de fábrica (1,8 s travava a descida; o 1,8 s gravado vira 1,4 s uma vez) e WEBCAM QUE CAI (extensor USB) volta sozinha em segundos, sem desistir; RESTAURAR PADRÕES pede 2 apertos. Mais a 136 (ZERAR RANKING com confirmação)"
+const NOTA = "SUBIDA DO SACO 1,6 s de fábrica (o ponto certo achado na máquina, entre o 1,8 s que travava no topo e o 1,4 s; descida 1,8 s). Mais a 138: PRIMEIRO SOCO DEPOIS DA DESCIDA CONTA (0,3 s com o firmware V13, 0,9 s com o V12), NOTA VERDADEIRA (sem sorteio: soco mais forte nunca marca menos) e NOCAUTE com as pernas esticadas na lona"
 
 ## Rodapé da abertura: cabe em uma linha discreta.
 static func curta() -> String:
