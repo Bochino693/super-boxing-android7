@@ -61,8 +61,14 @@ var ligado = true
 ## OS DOIS TEMPOS DO CURSO INTEIRO (firmware V10, SEM SENSOR): descer de
 ## cima até embaixo e subir de embaixo até em cima — um o inverso do
 ## outro. A placa conta onde o saco está pelo tempo.
-var curso_ms = 1800
-var curso_sobe_ms = 1800
+##
+## BUILD 137: A SUBIDA DE FÁBRICA É 1,4 s. Com 1,8 s o motor puxava a
+## bola além do topo e a corda travava a descida seguinte; o operador
+## regulou 1,4 s na Central e não travou mais. Esse passa a ser o padrão.
+const CURSO_DESCE_PADRAO = 1800
+const CURSO_SOBE_PADRAO = 1400
+var curso_ms = CURSO_DESCE_PADRAO
+var curso_sobe_ms = CURSO_SOBE_PADRAO
 ## Onde a placa diz que o saco está, em milésimos (0 = em cima).
 var permil = -1
 var pausa_ms = 350
@@ -361,7 +367,7 @@ func para_salvar() -> Dictionary:
 		"ligado": ligado, "curso_ms": curso_ms, "curso_sobe_ms": curso_sobe_ms,
 		"pausa_ms": pausa_ms, "fim_de_curso": fim_de_curso,
 		"vel_sobe": vel_sobe, "vel_desce": vel_desce,
-		"versao": 5,
+		"versao": 6,
 	}
 
 func carregar(dados: Dictionary) -> void:
@@ -369,14 +375,20 @@ func carregar(dados: Dictionary) -> void:
 	# até a máquina ser desligada: um toque esquecido no botão não pode
 	# deixar o saco parado no dia seguinte.
 	ligado = true
-	curso_ms = int(clamp(int(dados.get("curso_ms", 3500)), 200, 15000))
-	curso_sobe_ms = int(clamp(int(dados.get("curso_sobe_ms", curso_ms)), 200, 15000))
+	curso_ms = int(clamp(int(dados.get("curso_ms", CURSO_DESCE_PADRAO)), 200, 15000))
+	curso_sobe_ms = int(clamp(int(dados.get("curso_sobe_ms", CURSO_SOBE_PADRAO)), 200, 15000))
+	var versao = int(dados.get("versao", 1))
 	# Build 111: 1,8 s para descer e 1,8 s para subir (padrão pedido).
-	# Ajuste gravado antes disso (2 s, 3 s, 3,5 s) vira 1,8 s uma vez;
+	# Ajuste gravado antes disso (2 s, 3 s, 3,5 s) vira o padrão uma vez;
 	# depois vale o que o operador regular na Central.
-	if int(dados.get("versao", 1)) < 5:
-		curso_ms = 1800
-		curso_sobe_ms = 1800
+	if versao < 5:
+		curso_ms = CURSO_DESCE_PADRAO
+		curso_sobe_ms = CURSO_SOBE_PADRAO
+	# BUILD 137: A SUBIDA DE 1,8 s (o padrão antigo, que travava a descida)
+	# vira 1,4 s UMA vez. Qualquer outro valor é regulagem do operador e
+	# fica como está.
+	elif versao < 6 and curso_sobe_ms == 1800:
+		curso_sobe_ms = CURSO_SOBE_PADRAO
 	pausa_ms = int(clamp(int(dados.get("pausa_ms", 350)), 50, 2000))
 	fim_de_curso = false
 	vel_sobe = int(clamp(int(dados.get("vel_sobe", 80)), 20, 100))
