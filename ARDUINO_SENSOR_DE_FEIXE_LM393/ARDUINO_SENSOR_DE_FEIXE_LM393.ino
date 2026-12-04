@@ -1,5 +1,5 @@
 /*
-  PUNCH CHALLENGE - FIRMWARE COMPLETO SENSOR DE FEIXE MH/LM393 V13
+  PUNCH CHALLENGE - FIRMWARE COMPLETO SENSOR DE FEIXE MH/LM393 V14
   Arduino Uno/Nano ATmega328P - serial 115200
 
   Sensor: VCC->5V, GND->GND, D0->D4, A0->A0
@@ -10,6 +10,31 @@
          GND -> GND. PWM de 20 kHz (sem chiado), rampa suave na partida.
   Fim de curso: NENHUM (V10). Descida e subida so por tempo, uma o
          inverso da outra. O D11 nao e mais usado.
+
+  O QUE MUDOU NA V14 (O SACO QUE EMPERRA PARA DESCER - MESMOS PINOS):
+    - ALIVIO NO TOPO. Sem fim de curso, o saco sobe POR TEMPO, e o tempo
+      de subida precisa ser um pouco maior que o da descida para o tambor
+      dar as mesmas voltas nos dois sentidos (com subida curta a corda vai
+      desenrolando a cada ciclo e o tambor da uma volta a mais embaixo).
+      Esse pouco a mais termina com o motor PUXANDO a bola contra o topo;
+      parado, a ponte H freia e segura a corda esticada, e a bola fica
+      prensada la em cima - as vezes o bastante para nao cair na descida
+      seguinte: a corda solta, embola e o saco "emperra para cair".
+      Agora, logo depois de cada subida que chega ao topo (inclusive o
+      RECOLHE ao ligar), passado o tempo morto, a placa desce ALIVIO_MS
+      (0,08 s) - cerca de 3,5% do curso. A rampa desse toque ja comeca em
+      70% da velocidade da descida: com carga baixa demais um motor de
+      verdade nem gira, e o toque nao soltaria nada. A bola sai da prensa
+      e fica pendurada, solta.
+    - O ALIVIO ENTRA NA CONTA: a placa sabe que o saco esta ALIVIO
+      milesimos abaixo do topo e a descida seguinte anda so o que falta.
+      As voltas do tambor continuam iguais nos dois sentidos, entao o
+      tempo de subida regulado na Central continua valendo.
+    - Ate ALIVIO_BANDA milesimos o saco ainda conta como EM CIMA: o jogo
+      ve "em cima" como antes, e um SOBE ali nao anda nada (nao prensa de
+      novo). O alivio e silencioso para o jogo.
+    - Grave por cima da V13 sem medo: EEPROM (tempos, posicao do saco e
+      repouso do feixe) continua valendo.
 
   O QUE MUDOU NA V13 (O PRIMEIRO SOCO DEPOIS DA DESCIDA - MESMOS PINOS):
     - O FEIXE VOLTA A OUVIR 0,3 s DEPOIS DO MOTOR (era 0,9 s). Quem batia
@@ -270,6 +295,14 @@ bool recolherPendente = false;
 /* AJUSTE A MAO: um toque curto sem mexer na contagem. */
 const unsigned long AJUSTE_MS = 200;
 unsigned long ajusteAte = 0;
+/* V14: ALIVIO NO TOPO. Depois de cada subida que chega em cima, um toque
+   de descida em rampa (ALIVIO_MS) tira a bola da prensa; a conta anda o
+   que ele desceu (ver alivioAndou) e ate ALIVIO_BANDA ainda e EM CIMA. */
+const unsigned long ALIVIO_MS = 80;
+#define ALIVIO_BANDA 120
+bool alivioPendente = false;
+bool alivioAndando = false;
+unsigned long alivioInicio = 0;
 
 /* EEPROM (V10): marca, os dois tempos e um ANEL de 32 posicoes. */
 #define EE_MARCA 0
@@ -487,7 +520,7 @@ void feixeAcompanharRepouso() {
   if (polaridade != 'A' || !pronto) return;
   uint8_t n = digitalRead(PIN_D0);
   bool vale = !feixeMudo && motorEstado == MOTOR_PARADO && !testeFase && !ajusteAte
-              && (sacoPos >= SACO_BAIXO || capturaArmada);
+              && !alivioAndando && (sacoPos >= SACO_BAIXO || capturaArmada);
   if (!vale || n != visto) { visto = n; desde = millis(); return; }
   if (millis() - desde < REPOUSO_MS || pulsoAberto) return;
   repousoGuardar(n);
@@ -667,7 +700,7 @@ int16_t sacoAgora() {
 
 uint8_t posicaoCodigo() {
   if (motorEstado != MOTOR_PARADO) return POS_DESCONHECIDA;
-  if (sacoPos <= SACO_TOPO) return POS_EM_CIMA;
+  if (sacoPos <= SACO_TOPO + ALIVIO_BANDA) return POS_EM_CIMA;
   if (sacoPos >= SACO_BAIXO) return POS_EM_BAIXO;
   return POS_DESCONHECIDA;
 }
@@ -698,6 +731,63 @@ void guardarPos(int16_t p) {
   sacoGuardado = p;
 }
 
+/* A RAMPA DE PARTIDA EM TEMPO DE VELOCIDADE CHEIA: quanto `t` ms de
+   rampa (a carga sai de RAMPA_INICIO % e sobe ate a velocidade da descida
+   em RAMPA_MS) andam, medidos em ms a velocidade cheia:
+     (INICIO*t + (VEL-INICIO)*t*t/(2*RAMPA)) / VEL. */
+float rampaEquivalente(float t) {
+  float v = motorVelDesce, i = RAMPA_INICIO;
+  if (v <= i) return t;
+  if (t <= RAMPA_MS) return (i * t + (v - i) * t * t / (2.0f * RAMPA_MS)) / v;
+  return (i * RAMPA_MS + (v - i) * RAMPA_MS / 2.0f) / v + (t - RAMPA_MS);
+}
+
+/* O alivio entra na rampa ja em 70% da velocidade da descida: quantos ms
+   de rampa isso pula. */
+unsigned long alivioPulaRampa() {
+  float v = motorVelDesce, i = RAMPA_INICIO;
+  if (v <= i || v * 0.7f <= i) return 0;
+  return (unsigned long)((v * 0.7f - i) * RAMPA_MS / (v - i));
+}
+
+/* QUANTO O ALIVIO DESCEU, em milesimos do curso. A conta e LINEAR na
+   carga; o motor de verdade anda um pouco menos que isso com carga mais
+   baixa, entao a placa acha o saco um pouco mais baixo do que ele esta -
+   a descida seguinte para um pouco mais alta e a subida seguinte prensa
+   um pouco mais (e o alivio solta). Nunca o contrario: a corda nao
+   desenrola de ciclo em ciclo. */
+int16_t alivioAndou(unsigned long ms) {
+  if (ms > ALIVIO_MS) ms = ALIVIO_MS;
+  float pula = alivioPulaRampa();
+  float eq = rampaEquivalente(pula + ms) - rampaEquivalente(pula);
+  long p = (long)(eq * 1000.0f / motorDesceMs + 0.5f);
+  if (p < 0) p = 0;
+  if (p > ALIVIO_BANDA) p = ALIVIO_BANDA;
+  return (int16_t)p;
+}
+
+/* Comeca o alivio (so com o saco contado no topo e o motor parado). */
+void alivioComecar() {
+  alivioPendente = false;
+  if (sacoPos > SACO_TOPO || motorEstado != MOTOR_PARADO || ajusteAte || testeFase) return;
+  alivioInicio = millis();
+  motorInicio = alivioInicio - alivioPulaRampa();  /* rampa ja em 70% */
+  alivioAndando = true;
+  saidaLigar(MOTOR_DESCENDO);
+}
+
+/* Termina o alivio (no tempo ou interrompido) e soma na conta o que ele
+   desceu ate agora. */
+void alivioEncerrar() {
+  if (!alivioAndando) return;
+  unsigned long dt = millis() - alivioInicio;
+  alivioAndando = false;
+  saidasDesligar();
+  sacoPos = SACO_TOPO + alivioAndou(dt);
+  guardarPos(sacoPos);
+  motorLiberaEm = millis() + motorPausaMs;
+}
+
 void motorRelatar() {
   Serial.print(F("MOTOR,"));
   Serial.print(motorEstado); Serial.print(',');
@@ -711,6 +801,8 @@ void motorRelatar() {
 /* Desliga as duas saidas e guarda onde o saco parou. E o unico lugar que
    escreve LOW nas duas. */
 void motorParar(bool avisar) {
+  alivioEncerrar();
+  alivioPendente = false;
   bool mudou = motorEstado != MOTOR_PARADO;
   if (mudou) sacoPos = sacoAgora();
   saidasDesligar();
@@ -726,6 +818,13 @@ void motorParar(bool avisar) {
 void motorIr(uint8_t sentido) {
   if (sentido != MOTOR_DESCENDO && sentido != MOTOR_SUBINDO) { motorParar(true); return; }
   if (motorEstado == sentido) { motorRelatar(); return; }
+  /* V14: em cima (alivio feito, andando ou por fazer) subir nao anda nada
+     - subir ali era prensar a bola de novo. */
+  if (sentido == MOTOR_SUBINDO && motorEstado == MOTOR_PARADO && !ajusteAte
+      && sacoPos <= SACO_TOPO + ALIVIO_BANDA) { motorRelatar(); return; }
+  /* Descer no meio do alivio: e o mesmo sentido, segue sem tempo morto. */
+  if (alivioAndando) { alivioEncerrar(); if (sentido == MOTOR_DESCENDO) motorLiberaEm = millis(); }
+  alivioPendente = false;
   if (ajusteAte) { ajusteAte = 0; saidasDesligar(); motorLiberaEm = millis() + motorPausaMs; }
   int16_t alvo = (sentido == MOTOR_DESCENDO) ? SACO_BAIXO : SACO_TOPO;
   /* Inverter exige parar e esperar o tempo morto. */
@@ -758,9 +857,19 @@ void motorAtualizar() {
     ajusteAte = 0; saidasDesligar(); motorLiberaEm = millis() + motorPausaMs;
     Serial.println(F("OK,AJUSTE"));
   }
+  /* V14: o alivio no topo anda sozinho, com a rampa, e termina no tempo. */
+  if (alivioAndando) {
+    unsigned long dt = millis() - alivioInicio;
+    if (dt >= ALIVIO_MS) alivioEncerrar();
+    else saidaLigar(MOTOR_DESCENDO);   /* a carga segue a rampa */
+    return;
+  }
   if (motorEstado == MOTOR_PARADO) {
     if (motorProximo != MOTOR_PARADO && (long)(millis() - motorLiberaEm) >= 0) {
       uint8_t alvo = motorProximo; motorProximo = MOTOR_PARADO; motorIr(alvo);
+    } else if (alivioPendente && motorProximo == MOTOR_PARADO && !ajusteAte && !testeFase
+               && (long)(millis() - motorLiberaEm) >= 0) {
+      alivioComecar();
     }
     return;
   }
@@ -775,6 +884,9 @@ void motorAtualizar() {
     motorLiberaEm = millis() + motorPausaMs;
     if (sacoPos >= SACO_BAIXO) votoComecar();   /* V13: o voto da chegada */
     motorRelatar();
+    /* V14: chegou em cima puxando a bola contra o topo - solta um pouco
+       depois do tempo morto (motorLiberaEm). */
+    if (sacoPos <= SACO_TOPO) alivioPendente = true;
   }
 }
 
@@ -871,6 +983,7 @@ void motorComando(char *cmd) {
     /* V12: SUBIDA INTEIRA FORCADA (volta da energia, contagem duvidosa):
        o saco sobe o curso inteiro e a contagem volta a zero (em cima). */
     if (motorEstado != MOTOR_PARADO) { motorParar(false); motorLiberaEm = millis() + motorPausaMs; }
+    alivioEncerrar(); alivioPendente = false;
     sacoPos = SACO_BAIXO; guardarPos(sacoPos);
     Serial.println(F("OK,RECOLHE"));
     motorIr(MOTOR_SUBINDO);
@@ -878,12 +991,14 @@ void motorComando(char *cmd) {
   else if (!strcasecmp(c, "ZERA")) {
     /* "O saco esta em cima agora": so parado. */
     if (motorEstado != MOTOR_PARADO) { Serial.println(F("ERROR,ZERA_ANDANDO")); return; }
+    alivioEncerrar(); alivioPendente = false;
     sacoPos = SACO_TOPO; guardarPos(sacoPos);
     Serial.println(F("OK,ZERA")); motorRelatar();
   }
   else if (!strncasecmp(c, "AJUSTE,", 7)) {
     /* Um toque curto, SEM mexer na contagem: alinhar o saco antes do ZERA. */
     if (motorEstado != MOTOR_PARADO || testeFase) { Serial.println(F("ERROR,AJUSTE_ANDANDO")); return; }
+    alivioEncerrar(); alivioPendente = false;
     bool sobe = !strcasecmp(c + 7, "SOBE");
     motorInicio = millis();
     saidaLigar(sobe ? MOTOR_SUBINDO : MOTOR_DESCENDO);
@@ -893,7 +1008,7 @@ void motorComando(char *cmd) {
 }
 
 void comando(char *cmd) {
-  if (!strcasecmp(cmd,"PING")) { Serial.println(F("READY,PUNCH_OPTICAL,V13-MH-LM393")); Serial.println(F("PONG")); }
+  if (!strcasecmp(cmd,"PING")) { Serial.println(F("READY,PUNCH_OPTICAL,V14-MH-LM393")); Serial.println(F("PONG")); }
   else if (!strcasecmp(cmd,"ARM")) armarCaptura();
   else if (!strcasecmp(cmd,"RESET")) { noInterrupts(); capturaArmada=false; pulsoAberto=false; pulsoPendente=false; interrupts(); ajusteAte=0; motorParar(false); saidasDesligar(); Serial.println(F("OK,RESET")); }
   else if (!strcasecmp(cmd,"CALIBRATE")) { calibrar(); Serial.println(F("OK,CALIBRATE")); }
@@ -971,7 +1086,7 @@ void setup() {
     eeprom_update_byte((uint8_t *)EE_MARCA, EE_VALOR_MARCA);
   }
   /* Fora do topo ao ligar: recolhe sozinho daqui a pouco. */
-  recolherPendente = sacoPos > SACO_TOPO;
+  recolherPendente = sacoPos > SACO_TOPO + ALIVIO_BANDA;
   /* V13: o repouso do feixe aprendido com o saco embaixo. */
   {
     uint8_t r = eeprom_read_byte((uint8_t *)EE_REPOUSO);
@@ -981,7 +1096,7 @@ void setup() {
   fitaEsq.begin(); fitaDir.begin(); fitaEsq.setBrightness(140); fitaDir.setBrightness(140);
   fitaEsq.show(); fitaDir.show();
 #endif
-  Serial.println(F("READY,PUNCH_OPTICAL,V13-MH-LM393")); calibrar();
+  Serial.println(F("READY,PUNCH_OPTICAL,V14-MH-LM393")); calibrar();
 #if defined(__AVR_ATmega328P__)
   PCICR |= _BV(PCIE2); PCMSK2 |= _BV(PCINT20);
 #endif

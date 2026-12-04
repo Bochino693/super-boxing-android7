@@ -831,6 +831,10 @@ var _aviso_saco_dado = false
 ## ======================================================================
 ## O firmware que lê rápido e guarda o repouso do feixe (V13).
 const FIRMWARE_FEIXE_RAPIDO = 13
+## O firmware que solta a bola no topo depois de cada subida (V14): sem
+## fim de curso a subida termina puxando a bola contra o topo, e a bola
+## prensada às vezes não caía na descida seguinte ("emperra para cair").
+const FIRMWARE_ALIVIO_NO_TOPO = 14
 ## Quanto o firmware deixa o feixe surdo depois de o motor parar.
 const FEIXE_SURDO_V13 = 0.3
 const FEIXE_SURDO_V12 = 0.9
@@ -5672,23 +5676,29 @@ func _diagnostico_do_motor() -> Array:
 	if link == null or not link.available() or not link.is_open():
 		return ["SEM ARDUINO CONECTADO", "nenhum comando chega ao motor", "Confira o cabo USB do Nano e se o Android liberou o Arduino.", true]
 	if not firmware_optico_identificado:
-		return ["O ARDUINO NÃO SE IDENTIFICOU", "aguardando o READY da placa", "Grave no Nano o ARDUINO_SENSOR_DE_FEIXE_LM393.ino (V13).", true]
+		return ["O ARDUINO NÃO SE IDENTIFICOU", "aguardando o READY da placa", "Grave no Nano o ARDUINO_SENSOR_DE_FEIXE_LM393.ino (V14).", true]
 	var n = _numero_do_firmware()
 	if n >= 0 and n < FIRMWARE_DO_MOTOR and not _firmware_por_saco:
 		return [
-			"FIRMWARE ANTIGO NO ARDUINO (V%d)" % n, "grave o V13",
-			"Grave no Nano o ARDUINO_SENSOR_DE_FEIXE_LM393.ino V13 (sem sensor: descida e subida por tempo).", true
+			"FIRMWARE ANTIGO NO ARDUINO (V%d)" % n, "grave o V14",
+			"Grave no Nano o ARDUINO_SENSOR_DE_FEIXE_LM393.ino V14 (sem sensor: descida e subida por tempo).", true
 		]
 	if not saco.placa_tem_motor and animation_time - _motor_identificado_em > 5.0:
-		return ["A PLACA NÃO RESPONDE AO MOTOR", "nenhuma linha MOTOR veio", "Grave o firmware V13 no Nano.", true]
+		return ["A PLACA NÃO RESPONDE AO MOTOR", "nenhuma linha MOTOR veio", "Grave o firmware V14 no Nano.", true]
 	if saco.desistiu():
 		return ["A PLACA NÃO CONFIRMOU O CURSO", "o jogo parou de pedir", "Confira o cabo USB e toque em TENTAR DE NOVO.", true]
-	# Funciona, mas o V12 deixa o feixe surdo 0,9 s depois do motor. Só a
-	# Central diz isso (o [1] vazio não vira recado na tela do jogador).
+	# Funciona, mas o V12 deixa o feixe surdo 0,9 s depois do motor e o
+	# V13 deixa a bola prensada no topo. Só a Central diz isso (o [1]
+	# vazio não vira recado na tela do jogador).
 	if n >= 0 and n < FIRMWARE_FEIXE_RAPIDO:
 		return [
 			"MOTOR OK — FIRMWARE V%d" % n, "",
-			"Grave o V13 no Nano: o primeiro soco passa a ser lido 0,3 s depois de o saco parar (no V%d: 0,9 s)." % n, false
+			"Grave o V14 no Nano: 1º soco lido 0,3 s após o saco parar (no V%d: 0,9 s) e bola solta no topo." % n, false
+		]
+	if n >= 0 and n < FIRMWARE_ALIVIO_NO_TOPO:
+		return [
+			"MOTOR OK — FIRMWARE V%d" % n, "",
+			"Grave o V14 no Nano: a bola deixa de ficar prensada no topo (o saco emperrava para descer).", false
 		]
 	return [
 		"MOTOR OK — A PLACA ESTÁ MANDANDO", "",
@@ -5724,7 +5734,7 @@ func _mando_do_motor(onde: int) -> void:
 		_show_notice("SEM PLACA — O MOTOR NÃO RESPONDE")
 		return
 	if not _firmware_do_motor_ok():
-		_show_notice("GRAVE O FIRMWARE V13 NO ARDUINO — O MOTOR SÓ ANDA COM ELE")
+		_show_notice("GRAVE O FIRMWARE V14 NO ARDUINO — O MOTOR SÓ ANDA COM ELE")
 		return
 	# EXIGIR, não QUERER: o botão sempre manda o comando, mesmo que o
 	# jogo ache que o saco já está lá. Era aqui que o SUBIR "não fazia
@@ -6242,7 +6252,7 @@ func _click_central(p: Vector2) -> void:
 		if link == null or not link.is_open():
 			_show_notice("SEM ARDUINO")
 		elif not _firmware_do_motor_ok():
-			_show_notice("GRAVE O FIRMWARE V13 NO ARDUINO")
+			_show_notice("GRAVE O FIRMWARE V14 NO ARDUINO")
 		elif saco.andando():
 			_show_notice("ESPERE O MOTOR PARAR PARA MARCAR EM CIMA")
 		else:
@@ -6255,7 +6265,7 @@ func _click_central(p: Vector2) -> void:
 		if link == null or not link.is_open():
 			_show_notice("SEM ARDUINO")
 		elif not _firmware_do_motor_ok():
-			_show_notice("GRAVE O FIRMWARE V13 NO ARDUINO")
+			_show_notice("GRAVE O FIRMWARE V14 NO ARDUINO")
 		elif saco.andando():
 			_show_notice("ESPERE O MOTOR PARAR")
 		else:

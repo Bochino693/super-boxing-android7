@@ -410,6 +410,11 @@ tools/simplificar_boxeador.py
 tools/som_tv_feito.json
 tools/testes/arena_teste.gd
 tools/testes/arena_teste.tscn
+tools/testes/firmware/Arduino.h
+tools/testes/firmware/avr/eeprom.h
+tools/testes/firmware/preparar.py
+tools/testes/firmware/rodar.sh
+tools/testes/firmware/teste_alivio.cpp
 tools/testes/gravacao_teste.gd
 tools/testes/navegacao_teste.gd
 tools/testes/navegacao_teste.tscn
