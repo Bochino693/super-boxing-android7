@@ -160,6 +160,76 @@ static func parede_dos_8000(nota: float, sorte: float) -> float:
 	var excesso = (nota - LIMIAR_DIFICIL) * clamp(sorte, 0.0, 1.0)
 	return LIMIAR_DIFICIL + FAIXA_ALTA * (1.0 - exp(-excesso / ESCALA_ALTA))
 
+## ======================================================================
+## A NOTA VERDADEIRA (build 138): A MESMA FORÇA DÁ A MESMA NOTA, E A MAIS
+## FORTE DÁ MAIS. SEMPRE.
+##
+## A MECÂNICA. O soco empurra o saco, o saco bate na TÁBUA, a tábua sobe e
+## a palheta dela atravessa o feixe. Quanto mais forte o soco, mais rápido
+## a tábua sobe e MAIS CURTO é o tempo em que a palheta tapa o feixe:
+## velocidade = largura da palheta / tempo tapado. A tábua perde velocidade
+## subindo (gravidade), mas perde MENOS quanto mais rápido ela vai — então
+## a velocidade medida no feixe cresce sempre junto com a força do soco.
+## Medida em microssegundos, ela separa dois socos quase iguais.
+##
+## O QUE ESTAVA ERRADO. Em cima da régua havia um SORTEIO (`variar`: ±7%,
+## embalo, sorte da parede, desvio de número repetido). Dois socos quase
+## iguais podiam sair invertidos — o mais fraco com mais pontos — e o
+## mesmo soco dava números diferentes. Para quem bate, isso é a máquina
+## "chutando". E nas emendas da régua havia dois degraus ao contrário: o
+## soco lento (FRACO) pagava até 18, e um soco um pouco mais rápido, já
+## dentro da régua, pagava 1.
+##
+## AGORA A NOTA É UMA FUNÇÃO DA VELOCIDADE, e só dela:
+##   - abaixo do piso: 1 a 18 (como na 131);
+##   - na régua: a mesma curva de três âncoras (o soco de referência paga
+##     5000), emendada no piso (nunca abaixo de 18);
+##   - acima de 8000: a parede, agora FIXA — cada ponto custa mais que o
+##     anterior, o soco no teto paga ~9335 e a nota sobe devagar até 9998;
+##   - acima do teto a tabela CONTINUA subindo (um soco além do teto vale
+##     mais que um no teto), e 9999 é o soco MEDIDO a 1,25 vez o teto.
+## Sem sorte nenhuma: nenhum soco mais fraco passa um mais forte.
+## ======================================================================
+const SORTE_FIXA_DA_PAREDE = 0.91
+const PERFEITO_SOBRE_O_TETO = 1.25
+
+## A tabela sem arredondar (0 no piso, 9999 no teto) — e acima do teto ela
+## continua subindo, na mesma proporção.
+static func tabela_continua(
+	speed: float, min_speed: float, max_speed: float, contraste := DEFAULT_CONTRASTE,
+	dead_zone := DEFAULT_DEAD_ZONE, ref_speed := REFERENCIA_AUTOMATICA
+) -> float:
+	var cfg = sanitize(min_speed, max_speed, contraste, dead_zone, ref_speed)
+	var low: float = cfg["min_speed"]
+	var high: float = cfg["max_speed"]
+	if speed <= low:
+		return 0.0
+	if speed >= high:
+		return float(GameDef.SCORE_MAX) * (1.0 + (speed - high) / max(high, 0.01))
+	var x = normalized(speed, low, high, cfg["dead_zone"])
+	return resposta(x, fracao_de_referencia(cfg), cfg["contraste"]) * float(GameDef.SCORE_MAX)
+
+## A NOTA DE UM SOCO MEDIDO, sem sorteio. Crescente na velocidade.
+static func nota_verdadeira(
+	speed: float, min_speed: float, max_speed: float, contraste := DEFAULT_CONTRASTE,
+	dead_zone := DEFAULT_DEAD_ZONE, ref_speed := REFERENCIA_AUTOMATICA
+) -> int:
+	if speed <= 0.0:
+		return 0
+	var cfg = sanitize(min_speed, max_speed, contraste, dead_zone, ref_speed)
+	if speed < float(cfg["min_speed"]):
+		return nota_abaixo_do_piso(speed, cfg["min_speed"])
+	if speed >= float(cfg["max_speed"]) * PERFEITO_SOBRE_O_TETO:
+		return GameDef.SCORE_MAX
+	var t = tabela_continua(speed, min_speed, max_speed, contraste, dead_zone, ref_speed)
+	var w = parede_dos_8000(t, SORTE_FIXA_DA_PAREDE)
+	# A EMENDA COM O PISO: o começo da régua nunca paga menos que o soco
+	# logo abaixo dela (até 18). De 0 a 36 da tabela a nota vai de 18 a 36.
+	var emenda = 2.0 * NOTA_ABAIXO_DO_PISO
+	if w < emenda:
+		w = NOTA_ABAIXO_DO_PISO + w * 0.5
+	return int(clamp(round(w), 1, GameDef.SCORE_MAX - 1))
+
 ## TODO SOCO CONTA (build 131), como numa máquina de soco comum: o soco
 ## abaixo do piso da régua (a placa o chama de FRACO) não é mais recusado —
 ## ele marca pouco. A nota fica ABAIXO da que o soco mais fraco da régua

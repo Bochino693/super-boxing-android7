@@ -147,6 +147,8 @@ var _O = {}
 ## Saídas de `_resolver` para os pés, luvas e bacia do quadro.
 var _r_pe = [Vector3.ZERO, Vector3.ZERO]
 var _r_tomba = [0.0, 0.0]
+var _r_gira = [0.0, 0.0]          ## o pé caído para fora, em volta da perna (rad)
+var _r_subiu = 0.0                ## quanto o "nada atravessa a lona" subiu o corpo
 var _r_mao = [Vector3.ZERO, Vector3.ZERO]
 var _r_cot = [Vector3.DOWN, Vector3.DOWN]
 var _r_bacia = Vector3.ZERO
@@ -269,6 +271,17 @@ const QF_MOLEZA_TRONCO = 0.45
 ## Enquanto as pernas tombam, o tronco mole curva para a frente (o queixo
 ## no peito) e fica para trás no giro; quando o quadril bate, ele desaba.
 const QF_CURVA = -0.35
+## AS PERNAS NO NOCAUTE (build 138). O tombo gira o corpo em volta dos pés
+## plantados: o quadril chega à lona perto deles e as pernas ficavam
+## dobradas, de joelho para o alto. Agora, com o quadril no chão, os pés
+## escorregam para a frente até as pernas ficarem retas na lona, um pouco
+## abertas, com a bota de bico para cima e caída para fora — e param ali.
+const QF_ESTICA_W = 6.5         ## rapidez da mola das pernas (sem quique)
+const QF_PERNA_RETA = 0.975     ## fração do comprimento: o joelho quase reto
+const QF_PERNA_ABRE_MIN = 0.06  ## cada perna abre para fora (rad)...
+const QF_PERNA_ABRE_MAX = 0.32  ## ...entre estes dois ângulos
+const QF_PE_TOMBA = -1.10       ## o pé deitado, de bico para cima (rad)
+const QF_PE_GIRA = 0.50         ## e caído para fora (rad)
 var _qf = false
 var _qf_t = 0.0
 var _qf_a = 0.0                 ## tombo das pernas (rad)
@@ -291,6 +304,12 @@ var _deitado_rola = 0.0
 var _deitado_tomba_pe = 0.0
 var _lev_rola = 0.0
 var _lev_tomba_pe = 0.0
+var _qf_estica = 0.0            ## as pernas esticando na lona (0..1)
+var _qf_estica_v = 0.0
+var _deitado_pe = [Vector3.ZERO, Vector3.ZERO]  ## onde os pés ficaram, deitado
+var _deitado_pe_ok = false
+var _deitado_gira = 0.0
+var _lev_gira = 0.0
 var _rng = RandomNumberGenerator.new()
 
 
@@ -1377,6 +1396,7 @@ func _resolver() -> void:
 	for k in 2:
 		_r_pe[k] = _pe_com_calcanhar(k)
 		_r_tomba[k] = 0.0
+		_r_gira[k] = 0.0
 		_r_mao[k] = _mao[k]
 		_r_cot[k] = _cotovelo[k]
 	var pes_deitados = 0.0
@@ -1405,10 +1425,24 @@ func _resolver() -> void:
 			_r_tomba[k] = 0.0
 		deita = clamp(_qf_maos, 0.0, 1.0)
 		pes_deitados = 1.0
+		# as pernas esticando na lona (ver QF_ESTICA_W)
+		var estica = _qf_estica * _qf_estica * (3.0 - 2.0 * _qf_estica)
+		for k in 2:
+			if estica > 0.0:
+				var raiz: Vector3 = bacia + rot_bacia * (_R[L_UPLEG[k]] - _R["Hips"])
+				var p: Vector3 = (_r_pe[k] as Vector3).linear_interpolate(_pe_esticado(k, raiz, _r_pe[k]), estica)
+				# o calcanhar arrasta rente à lona, sem quicar
+				p.y += sin(estica * PI) * 0.015
+				_r_pe[k] = p
+				_r_tomba[k] = QF_PE_TOMBA * estica
+				_r_gira[k] = QF_PE_GIRA * estica
+			_deitado_pe[k] = _r_pe[k]
+		_deitado_pe_ok = true
 		_deitado_bacia = bacia
 		_deitado_ang = -tau
 		_deitado_rola = _qf_rola_mola
-		_deitado_tomba_pe = 0.0
+		_deitado_tomba_pe = QF_PE_TOMBA * estica
+		_deitado_gira = QF_PE_GIRA * estica
 	elif _queda_vis > 0.001:
 		# A QUEDA É O CORPO TODO GIRANDO PARA TRÁS EM VOLTA DOS PÉS — mas o
 		# giro vai nos ALVOS (bacia, luvas, cotovelos), e não no nó do corpo.
@@ -1432,6 +1466,8 @@ func _resolver() -> void:
 		_deitado_ang = ang
 		_deitado_rola = 0.0
 		_deitado_tomba_pe = ang
+		_deitado_gira = 0.0
+		_deitado_pe_ok = false
 	else:
 		# ---- bacia: desce se alguma perna não alcança o chão.
 		var falta = 0.0
@@ -1508,6 +1544,14 @@ func _resolver() -> void:
 			var gp = Basis(Vector3.RIGHT, tomba)
 			frente_pe = gp * frente_pe
 			cima_pe = gp * cima_pe
+		var gira: float = _r_gira[k]
+		if abs(gira) > 0.0001:
+			# e, solto, cai para fora girando em volta da própria perna
+			var eixo = pe - raiz
+			if eixo.length() > 0.01:
+				var gg = Basis(eixo.normalized(), -gira * _lado_s(k))
+				frente_pe = gg * frente_pe
+				cima_pe = gg * cima_pe
 		# O JOELHO SOBRE A PONTA DO PÉ. Até a build 121 o polo tinha 0,40 para
 		# fora: o joelho abria ~22° além do pé e, com a base larga da guarda,
 		# a perna desenhava um arco (coxa para fora, canela voltando) — a
@@ -1557,6 +1601,7 @@ func _resolver() -> void:
 		fundo = min(fundo, (O["Spine2"] as Vector3).y - RAIO_DAS_COSTAS)
 		var topo: Vector3 = (O["Head"] as Vector3) + (G["Head"] as Basis) * ((_R["HeadTop_End"] - _R["Head"]) * 0.5)
 		fundo = min(fundo, topo.y - RAIO_DA_CABECA)
+	_r_subiu = max(-fundo, 0.0)
 	if fundo < 0.0:
 		bacia.y -= fundo
 	# ---- grava no esqueleto
@@ -1644,8 +1689,11 @@ func _comecar_a_levantar() -> void:
 	_lev_ang = _deitado_ang
 	_lev_rola = _deitado_rola
 	_lev_tomba_pe = _deitado_tomba_pe
+	_lev_gira = _deitado_gira
 	for k in 2:
-		_lev_pe[k] = _pe[k]
+		# as pernas esticadas na lona: ele senta com elas assim e só depois
+		# as encolhe
+		_lev_pe[k] = _deitado_pe[k] if _deitado_pe_ok else _pe[k]
 	# De pé ele fica um passo atrás de onde estavam os pés (o corpo
 	# levanta por cima deles, e não por cima da cabeça).
 	var meio = Vector2((_pe[0].x + _pe[1].x) * 0.5, (_pe[0].z + _pe[1].z) * 0.5)
@@ -1682,11 +1730,13 @@ func _pose_levantando() -> float:
 		if i <= 0:
 			_r_pe[k] = _lev_pe[k]
 			_r_tomba[k] = _lev_tomba_pe
+			_r_gira[k] = _lev_gira
 		elif i == 1:
 			var p: Vector3 = (_lev_pe[k] as Vector3).linear_interpolate(plantado, u)
 			p.y += sin(u * PI) * 0.05
 			_r_pe[k] = p
 			_r_tomba[k] = lerp(_lev_tomba_pe, 0.0, u)
+			_r_gira[k] = lerp(_lev_gira, 0.0, u)
 		else:
 			_r_pe[k] = plantado
 			_pe[k] = plantado
@@ -1836,6 +1886,31 @@ func _qf_bacia_cedida(quanto: float) -> Vector3:
 	return _qf_rel - Vector3(0.0, QF_AFUNDA * _h0 * clamp(quanto, 0.0, 1.0), 0.0)
 
 
+## Deitado, onde fica o tornozelo da perna `k` esticada na lona: do quadril
+## (`raiz`) para o lado em que o pé estava, aberta um pouco para fora, com o
+## joelho quase reto e o calcanhar encostado no chão.
+func _pe_esticado(k: int, raiz: Vector3, pe: Vector3) -> Vector3:
+	var s = _lado_s(k)
+	var d = Vector2(pe.x - raiz.x, pe.z - raiz.z)
+	var abre = QF_PERNA_ABRE_MIN
+	if d.length() > 0.05:
+		abre = clamp(atan2(d.x * s, d.y), QF_PERNA_ABRE_MIN, QF_PERNA_ABRE_MAX)
+	var dir = Vector2(sin(abre) * s, cos(abre))
+	var altura = _tornozelo_deitado()
+	var l = (_l_coxa + _l_canela) * QF_PERNA_RETA
+	var dy = raiz.y - altura
+	var chao = sqrt(max(l * l - dy * dy, 0.0))
+	return Vector3(raiz.x + dir.x * chao, altura, raiz.z + dir.y * chao)
+
+
+## A altura do tornozelo com a bota deitada de bico para cima: o calcanhar
+## (atrás e abaixo do tornozelo, girado junto com o pé) toca a lona.
+func _tornozelo_deitado() -> float:
+	var g = Basis(Vector3.RIGHT, QF_PE_TOMBA)
+	var calc = g * _calcanhar_ofs
+	return max(-calc.y, _tornozelo * 0.6) + 0.004
+
+
 func _qf_comecar() -> void:
 	_qf = true
 	_qf_t = 0.0
@@ -1858,6 +1933,8 @@ func _qf_comecar() -> void:
 	_qf_maos_v = 0.0
 	_qf_rola_mola = 0.0
 	_qf_rola_v = 0.0
+	_qf_estica = 0.0
+	_qf_estica_v = 0.0
 	# Onde o quadril encosta na lona: o ângulo em que a bacia cedida,
 	# girando em volta dos pés, chega à altura do raio da bacia.
 	var v = _qf_bacia_cedida(1.0)
@@ -1937,6 +2014,16 @@ func _qf_passo(dt: float) -> void:
 		var rola_alvo = QF_ROLA * _qf_lado * clamp((_qf_a + _qf_b) / QF_TRONCO, 0.0, 1.0)
 		_qf_rola_v += ((rola_alvo - _qf_rola_mola) * 40.0 - _qf_rola_v * 7.0) * h
 		_qf_rola_mola += _qf_rola_v * h
+		# AS PERNAS ESTICAM: quadril na lona, os pés escorregam até as pernas
+		# ficarem retas. Mola com amortecimento crítico: chega e para, sem
+		# voltar nem tremer.
+		var alvo_estica = 1.0 if _qf_quadril else 0.0
+		_qf_estica_v += ((alvo_estica - _qf_estica) * QF_ESTICA_W * QF_ESTICA_W \
+			- _qf_estica_v * 2.0 * QF_ESTICA_W) * h
+		_qf_estica = clamp(_qf_estica + _qf_estica_v * h, 0.0, 1.0)
+		if _qf_estica > 0.9995 and abs(_qf_estica_v) < 0.01:
+			_qf_estica = 1.0
+			_qf_estica_v = 0.0
 
 
 func _pintar() -> void:

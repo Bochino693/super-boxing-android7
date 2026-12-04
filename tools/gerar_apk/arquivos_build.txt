@@ -413,8 +413,11 @@ tools/testes/arena_teste.tscn
 tools/testes/gravacao_teste.gd
 tools/testes/navegacao_teste.gd
 tools/testes/navegacao_teste.tscn
+tools/testes/nota_teste.gd
 tools/testes/partida_teste.gd
 tools/testes/partida_teste.tscn
+tools/testes/primeiro_soco_teste.gd
+tools/testes/primeiro_soco_teste.tscn
 tools/testes/queda_teste.gd
 tools/testes/queda_teste.tscn
 autoload/Licenca.gd
